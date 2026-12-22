@@ -1,12 +1,21 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, chromium } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { config } from 'dotenv'
 import { randomBytes } from 'node:crypto'
 config({ quiet: true })
 const baseURL = 'http://127.0.0.1:3100'
 process.env.ROADWATCH_TEST_PASSWORD ??= randomBytes(24).toString('hex')
+const windowsBrowser = [
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+].find((p) => existsSync(p))
 const executablePath =
-  process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+  process.env.CHROMIUM_PATH ||
+  (existsSync('/usr/bin/chromium')
+    ? '/usr/bin/chromium'
+    : existsSync(chromium.executablePath())
+      ? undefined
+      : windowsBrowser)
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60000,

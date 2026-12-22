@@ -34,11 +34,7 @@
 
 - **Build:** `npm run build` — passes cleanly (Prisma client generation, `@roadwatch/contracts`, `@roadwatch/api`, `@roadwatch/web`).
 - **API Integration & Recurrence Tests:** `npm run test -w @roadwatch/api` — **7/7** tests pass (`auth.test.ts`, `foundation.test.ts`, `recurrence.test.ts`) using isolated `embedded-postgres` 17 clusters.
-- **E2E Browser Tests:** **10/10** pass (`auth.spec.ts`, `phase-one.spec.ts`, `phase-three.spec.ts`) when setting `CHROMIUM_PATH` to installed Chrome (or after `npx playwright install chromium`):
-  ```powershell
-  $env:CHROMIUM_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
-  npm run test:e2e
-  ```
+- **E2E Browser Tests:** `npm run test:e2e` — **10/10** pass (`auth.spec.ts`, `phase-one.spec.ts`, `phase-three.spec.ts`) out of the box on Windows (`playwright.config.ts` checks `CHROMIUM_PATH`, `/usr/bin/chromium`, Playwright's Chromium, and then installed Windows Chrome/Edge).
 - **Local Demo Stack:** `npm run dev:demo` starts embedded PostgreSQL (`55432`), Express API (`4100`), and Vite (`http://localhost:3000/`).
 
 ### Remaining Environment Notes
