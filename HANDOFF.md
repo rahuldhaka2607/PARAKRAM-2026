@@ -1,6 +1,6 @@
 # RoadWatch AI — Engineering Handoff
 
-**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit & Phases 3–6)  
+**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit & Phases 3–7)  
 **Date:** 22 December 2026 (IST)  
 **Repository:** `https://github.com/rahuldhaka2607/PARAKRAM-2026` (Branch `main`)
 
@@ -14,15 +14,15 @@
 
 ---
 
-## 2. Current Implementation Snapshot (Phases 0–6 Complete)
+## 2. Current Implementation Snapshot (Phases 0–7 Complete)
 
-- **Shared Contracts (`packages/contracts`):** Zod schemas & TypeScript contracts covering `Severity`, `SharedFilters`, Phase 3 repair memory, Phase 5 OpenCV image analysis & comparison (`ImageAnalysisSummary`, `VisionPreviewResponse`, `PhotoComparisonResult`), and Phase 6 explainable scoring, risk, expenditure & analytics contracts (`HealthBreakdown`, `InspectionRiskInfo`, `ContractorAnalyticsItem`, `analyticsOverviewSchema`).
-- **Database (`apps/api/prisma`):** PostgreSQL 17 with 6 non-destructive migrations (`foundation`, `accounts_and_work`, `phase3_repair_memory`, `phase4_severity`, `phase5_image_analysis`, `phase6_repair_expenditure`), adding `Repair.expenditureInr` alongside persistent Vision metrics and dataset-scoped composite foreign keys.
+- **Shared Contracts (`packages/contracts`):** Zod schemas & TypeScript contracts covering `Severity`, `SharedFilters`, Phase 3 repair memory, Phase 5 OpenCV image analysis & comparison (`ImageAnalysisSummary`, `VisionPreviewResponse`, `PhotoComparisonResult`), Phase 6 explainable scoring & analytics (`HealthBreakdown`, `InspectionRiskInfo`, `ContractorAnalyticsItem`, `analyticsOverviewSchema`), and Phase 7 accountability schemas (`warrantyUpdateSchema`, `citizenFeedbackSchema`, `RepairDocumentSummary`, `InspectionsViewData`, `AccountabilityQueueData`, `RoadIdentitySummary` expenditure & durability metrics).
+- **Database (`apps/api/prisma`):** PostgreSQL 17 with 7 non-destructive migrations (`foundation`, `accounts_and_work`, `phase3_repair_memory`, `phase4_severity`, `phase5_image_analysis`, `phase6_repair_expenditure`, `phase7_accountability`), adding `CitizenFeedbackOutcome`, `RepairDocument`, warranty columns on `Repair`, follow-up schedule columns on `Inspection`, and extended feedback columns on `Verification`.
 - **Vision Service (`services/vision`):** FastAPI + OpenCV endpoints (`/health`, `/analyze`, `/compare`) measuring resolution, blur, brightness/contrast, exposure ratios, SHA-256 + perceptual dHash, ORB + RANSAC alignment overlays, and optional `VISION_MODEL_PATH` ONNX detection (`detector_loaded: false` by default).
-- **Analytics, Health & Risk Engines (`apps/api/src`):**
-  - `health-risk.ts`: Configurable 5-factor prototype Road Health Score (`30%` severity, `25%` recurrence, `20%` delays, `15%` density, `10%` inspections) with missing-data weight redistribution, duplicate exclusion, `Insufficient data` coverage guard, 5 bands (`Good 85–100`, `Satisfactory 70–84`, `Needs Attention 50–69`, `Poor 30–49`, `Critical 0–29`), and deterministic 6-factor Inspection Risk (`0–100` pts without ML probabilities).
-  - `analytics-advanced.ts`, `analytics.ts`, `admin.ts`, `app.ts`: `GET /api/analytics/overview`, `GET /api/admin/analytics` (Admin-only, filtered), `GET /api/analytics/export.csv` (formula-safe CSV), exclusion of cycles still under observation from durability medians, location INR expenditures, overdue inspections, most frequently repaired roads, and contractor scorecards guarding against `< 2` cycle rankings.
-- **Frontend (`apps/web/src`):** Recharts charts (`StatusChart.tsx`), explainability cards (`HealthAndRiskCard.tsx`), interactive `Analytics.tsx`, `Dashboard.tsx`, `History.tsx`, `MapPage.tsx`, `Cases.tsx` (optional INR expenditure input), `PhotoCompare.tsx`, `ImageQualityBadge.tsx`, and `FilterBar.tsx` with City, Road (`siteId`), Contractor, Category, Severity, Status, Recurrence, and Date filters.
+- **Backend Engines & Routes (`apps/api/src`):**
+  - `health-risk.ts` & `analytics-advanced.ts`: Configurable prototype Road Health Score (`30/25/20/15/10`), deterministic 6-factor Inspection Risk, CSV exports, and Indian rupee expenditure totals + repeated-repair and recurrence-associated expenditure breakdowns.
+  - `accountability.ts`, `cases.ts`, `recurrence.ts`: Public Digital Road Passport (`GET /api/sites/:id/passport`) redacting user PII/private photos/documents, repair warranty & supporting document API (`PATCH /api/repairs/:id/warranty`, `POST /api/repairs/:id/documents`, access-checked `GET /api/documents/:id`) with advisory `"Potential warranty review required."` alerts inside warranty windows, configurable `7`/`30`/`90`/`CUSTOM` follow-up inspections (`GET /api/inspections`), separate extended citizen feedback (`POST /api/cases/:id/citizen-feedback`), and the role-scoped `GET /api/accountability/queue`.
+- **Frontend (`apps/web/src`):** `Passport.tsx` (`/roads/:id`), `PassportPanel.tsx`, `QrCodeBox.tsx` (using `qrcode` data URLs), `Inspections.tsx` (`/inspections`), `Accountability.tsx` (`/accountability`), upgraded `Cases.tsx` (contract/warranty controls, PDF/image doc uploader, `7`/`30`/`90`/`CUSTOM` scheduler, extended `Damage returned` + `Request reinspection` + photo citizen verification), and upgraded `History.tsx` / `Analytics.tsx` / `RecurrenceAlert.tsx`.
 
 ---
 
@@ -30,8 +30,8 @@
 
 - **Setup:** `npm run setup` — installs `.venv` cleanly on Windows 11 (Python 3.15.1 binary wheels) and builds workspaces.
 - **Build:** `npm run build` — passes cleanly (`@roadwatch/contracts`, `@roadwatch/api`, `@roadwatch/web`, Prisma `7.8.0`).
-- **Tests:** `npm test` — **12/12** `@roadwatch/api` Node/PostgreSQL tests (`--test-concurrency=2`, including `phase6-analytics.test.ts` and `vision-integration.test.ts`) AND **8/8** Python Vision tests (`test_health.py` + `test_analysis.py`) pass.
-- **E2E Browser Tests:** `npm run test:e2e` — **14/14** Playwright Chromium tests pass (`auth`, `phase-one`, `phase-three`, `phase-four`, `phase-five`, `phase-six`) with live FastAPI OpenCV active on port `8200`.
+- **Tests:** `npm test` — **14/14** `@roadwatch/api` Node/PostgreSQL tests (`--test-concurrency=2`, including `phase7-accountability.test.ts` and `phase6-analytics.test.ts`) AND **8/8** Python Vision tests (`test_health.py` + `test_analysis.py`) pass.
+- **E2E Browser Tests:** `npm run test:e2e` — **15/15** Playwright Chromium tests pass (`auth`, `phase-one`, `phase-three`, `phase-four`, `phase-five`, `phase-six`, `phase-seven`) with live FastAPI OpenCV active on port `8200`.
 - **Local Demo Stack:** `npm run dev:demo` starts embedded PostgreSQL (`55432`), FastAPI Vision (`8100`), Express API (`4100`), and Vite (`http://localhost:3000/`).
 
 ### Environment Notes
@@ -51,4 +51,4 @@
 
 ## 5. Next Action
 
-Phase 6 is verified, documented, cleanly tested, and pushed to `main`. **Stop after Phase 6 and wait for the user's Phase 7 instructions.**
+Phase 7 is verified, documented, cleanly tested, and pushed to `main`. **Stop after Phase 7 and wait for the user's Phase 8 instructions.**

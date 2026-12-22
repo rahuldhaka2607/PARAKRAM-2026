@@ -1,6 +1,6 @@
 # RoadWatch AI architecture and folder structure
 
-Phase 6 implements guest access, authenticated role workflows, private photo storage, PostgreSQL repair memory/recurrence tracking, synchronized Leaflet map & dashboard analytics, OpenCV image quality/comparison/reuse analysis, and explainable road health, inspection risk, expenditure & contractor analytics. See the [development checklist](../PROGRESS.md).
+Phase 7 implements guest access, authenticated role workflows, private photo & supporting document storage, PostgreSQL repair memory/recurrence tracking, synchronized Leaflet map & dashboard analytics, OpenCV image quality/comparison/reuse analysis, explainable road health, inspection risk, expenditure & contractor analytics, shareable public Digital Road Passports with QR codes, warranty review flagging, configurable 7/30/90/custom follow-up inspections, separate extended citizen feedback, and the unified Accountability Dashboard. See the [development checklist](../PROGRESS.md).
 
 ## System boundaries
 
@@ -53,9 +53,10 @@ The root npm workspace manifest, lockfile, ignore rules and `.env.example` defin
 | Defect | Complaint at a segment with current status, assigned municipal officer and contractor. |
 | Report | Reporter, defect, observation, description, photo key, origin and request ID. A repeat submission returns the original receipt. |
 | Contractor | Registered firm, city and availability for assignments. |
-| Repair | One completion claim, officer, contractor, segment, submission time, notes, optional recorded expenditure (`expenditureInr` in INR), and status. Rejected claims survive resubmission. |
-| Inspection | Assigned inspector, defect, scheduled time, actual visit time and findings. |
-| Verification | One decision per reviewer and repair with role snapshot, notes and date. A partial unique index allows only one inspector decision per repair. |
+| Repair | One completion claim, officer, contractor, segment, submission time, notes, optional recorded expenditure (`expenditureInr` in INR), optional `contractRef`, `warrantyMonths`, `warrantyStartsAt`, `warrantyExpiresAt`, and status. Rejected claims survive resubmission. |
+| RepairDocument | Private supporting PDF/image document (`WORK_ORDER`, `WARRANTY_DOC`, `COMPLETION_CERT`, `INVOICE`, `OTHER`) attached to a repair claim and served behind access-checked `GET /api/documents/:id`. |
+| Inspection | Assigned inspector, defect, scheduled time, optional follow-up preset metadata (`intervalDays`, `inspectionKind`, `notes`), actual visit time and findings. |
+| Verification | One decision per reviewer and repair with role snapshot, `citizenOutcome` (`VISIBLE_IMPROVEMENT`, `DAMAGE_REMAINS`, `DAMAGE_RETURNED`), `requestedReinspection`, optional follow-up `evidenceImageId`, notes and date. A partial unique index allows only one inspector decision per repair; citizen feedback never overrides official inspector confirmation. |
 | Image | File key, uploader, byte count, MIME type, SHA-256, perceptual dHash, OpenCV quality metrics, analysis status/error, optional detector metadata, and human-reviewed reuse status (`NONE`, `PENDING_REVIEW`, `CONFIRMED_REUSE`, `DISMISSED`). A database constraint requires exactly one report or repair parent. |
 | Notification | Recipient, optional complaint, message, creation and read time. |
 | ActivityLog | Actor, action, time and related complaint or target ID. |
@@ -96,9 +97,11 @@ The following routes are relative to `/api`. Express validates writes with Zod a
 | --- | --- |
 | `POST /auth/register`, `POST /auth/login` | Create a citizen or check credentials. Issue a seven-day HttpOnly cookie tied to a database session. |
 | `GET /auth/session`, `GET /auth/me`, `PATCH /auth/profile`, `POST /auth/logout` | Read optional or required identity, edit name and city, or revoke and clear the session. |
-| `GET /sites`, `GET /sites/:id/history` | Return public locations and dated report and repair summaries without private photos or account data. |
+| `GET /sites`, `GET /sites/:id/history`, `GET /sites/:id/passport` | Return public locations, repair timelines, INR expenditure breakdowns, and Digital Road Passports without private photos, repair documents, or account data. |
 | `POST /reports`, `GET /cases`, `GET /images/:id` | Submit a citizen complaint and return a receipt, list visible cases and serve authorised evidence. |
-| `POST /cases/:id/actions`, `POST /cases/:id/repairs` | Assign an officer or contractor, schedule or record a visit, verify a claim, or upload completion evidence. Check role, ownership and current state. |
+| `POST /cases/:id/actions`, `POST /cases/:id/repairs`, `POST /cases/:id/citizen-feedback` | Assign an officer or contractor, schedule 7/30/90/custom follow-ups or record a visit, verify a claim, upload completion evidence (with contract & warranty metadata), or submit separate citizen post-repair feedback. |
+| `PATCH /repairs/:id/warranty`, `POST /repairs/:id/documents`, `GET /documents/:id` | Record contract references, warranty durations, and INR expenditures, and store/serve private supporting PDF/image documents with case-access checks. |
+| `GET /inspections`, `GET /accountability/queue` | Serve upcoming/overdue/completed follow-up inspection views and the role-scoped accountability queue (early recurrences, warranty reviews, overdue inspections, repeated locations, unverified claims, and audit history). |
 | `GET /notifications`, `POST /notifications/read` | List recent account updates and mark notifications read. |
 | `GET /admin/users`, `PATCH /admin/users/:id` | List accounts, change role or enable and disable access. Revoke affected sessions. |
 | `POST /admin/contractors`, `PATCH /admin/contractors/:id`, `GET /admin/analytics` | Manage firms and read filtered city, road health, inspection risk, recurrence, expenditure and contractor analytics. |

@@ -1,0 +1,297 @@
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  Clock,
+  FileWarning,
+  Repeat2,
+  ShieldAlert,
+  Wrench,
+} from 'lucide-react'
+import type { AccountabilityQueueData } from '@roadwatch/contracts'
+import { roleNames } from '@roadwatch/contracts'
+import { api, useSession } from '@/lib/session'
+import { dateTime } from '@/lib/utils'
+import { Heading, Failure, Loading, Empty } from '@/components/Common'
+import { formatInr, healthToneClass } from '@/components/HealthAndRiskCard'
+import { Button } from '@/components/ui/button'
+
+export default function Accountability() {
+  const { data: user } = useSession()
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['accountability-queue', user?.id],
+    queryFn: () => api<AccountabilityQueueData>('/accountability/queue'),
+    refetchInterval: 30000,
+  })
+
+  return (
+    <div className="grid gap-5">
+      <Heading
+        title="Accountability Dashboard"
+        description="Unified role-scoped queue of early recurrences, potential warranty reviews, overdue inspections, repeatedly repaired sites, unverified claims, and audit history."
+      >
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/inspections">Follow-up Inspections</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/my-reports">Work Queue</Link>
+          </Button>
+        </div>
+      </Heading>
+
+      {isPending ? (
+        <Loading />
+      ) : isError ? (
+        <Failure retry={refetch} />
+      ) : !data ? (
+        <Empty
+          icon={<ShieldAlert size={34} />}
+          title="No accountability queue items"
+          description="Operational alerts and follow-ups will appear here."
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              {
+                label: 'Early recurrence alerts',
+                value: data.earlyRecurrenceAlerts.length,
+                icon: Repeat2,
+                tone: 'text-red-700 dark:text-red-300',
+              },
+              {
+                label: 'Warranty review cases',
+                value: data.warrantyReviewCases.length,
+                icon: FileWarning,
+                tone: 'text-amber-700 dark:text-amber-300',
+              },
+              {
+                label: 'Overdue inspections',
+                value: data.overdueInspections.length,
+                icon: AlertTriangle,
+                tone: 'text-orange-700 dark:text-orange-300',
+              },
+              {
+                label: 'Repeatedly repaired sites',
+                value: data.repeatedlyRepairedLocations.length,
+                icon: Wrench,
+                tone: 'text-blue-700 dark:text-blue-300',
+              },
+              {
+                label: 'Unverified repair claims',
+                value: data.unverifiedRepairClaims.length,
+                icon: Clock,
+                tone: 'text-violet-700 dark:text-violet-300',
+              },
+            ].map(({ label, value, icon: Icon, tone }) => (
+              <section key={label} className="panel p-4 grid gap-1">
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span>{label}</span>
+                  <Icon size={15} className={tone} />
+                </div>
+                <p className="text-2xl font-semibold">{value.toLocaleString('en-IN')}</p>
+              </section>
+            ))}
+          </div>
+
+          <section className="panel p-5 grid gap-3">
+            <h3 className="font-semibold text-base flex items-center gap-2">
+              <FileWarning size={17} className="text-amber-600" />
+              Warranty review cases ({data.warrantyReviewCases.length})
+            </h3>
+            {data.warrantyReviewCases.length ? (
+              <div className="grid gap-2.5">
+                {data.warrantyReviewCases.map((w) => (
+                  <div
+                    key={w.repairId}
+                    className="rounded-xl border border-amber-300 bg-amber-50/75 dark:border-amber-800 dark:bg-amber-950/30 p-3.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="grid gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b>
+                          {w.road}, {w.city}
+                        </b>
+                        <span className="tag !bg-amber-200 !text-amber-950 dark:!bg-amber-900 dark:!text-amber-100">
+                          {w.notice}
+                        </span>
+                        {w.contractRef && <span className="tag font-mono">{w.contractRef}</span>}
+                      </div>
+                      <p className="text-xs text-muted">
+                        Cycle #{w.cycleNumber} · Contractor: {w.contractorName ?? 'Recorded'} · Warranty
+                        expires {dateTime(w.warrantyExpiresAt)} · Confirmed damage{' '}
+                        {dateTime(w.confirmedAt)}
+                        {w.expenditureInr != null ? ` · Cost ${formatInr(w.expenditureInr)}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex gap-3 text-xs font-medium">
+                      <Link to={'/roads/' + w.siteId} className="text-link">
+                        Passport →
+                      </Link>
+                      <Link to={'/my-reports?siteId=' + w.siteId} className="text-link">
+                        Inspect case →
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted">
+                No confirmed recurring damage has been recorded within active warranty periods.
+              </p>
+            )}
+          </section>
+
+          <div className="grid xl:grid-cols-2 gap-5">
+            <section className="panel p-5 grid gap-3 content-start">
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <Repeat2 size={17} className="text-red-600" />
+                Early recurrence alerts ({data.earlyRecurrenceAlerts.length})
+              </h3>
+              {data.earlyRecurrenceAlerts.length ? (
+                <ul className="divide-y divide-line text-xs sm:text-sm">
+                  {data.earlyRecurrenceAlerts.map((a) => (
+                    <li key={a.reportId} className="py-2.5 flex flex-wrap justify-between gap-2">
+                      <div>
+                        <b>
+                          {a.road}, {a.city}
+                        </b>{' '}
+                        · Cycle #{a.cycleNumber} ({a.durationLabel})
+                        <p className="text-xs text-muted mt-0.5">
+                          {a.priorityLabel} · {a.status === 'CONFIRMED' ? 'Confirmed' : 'Pending review'} ·{' '}
+                          {a.contractorName ?? 'Unrecorded contractor'}
+                        </p>
+                      </div>
+                      <Link to={'/my-reports?siteId=' + a.siteId} className="text-link text-xs font-medium">
+                        Review →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">No 0–90 day recurrence alerts active.</p>
+              )}
+            </section>
+
+            <section className="panel p-5 grid gap-3 content-start">
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <AlertTriangle size={17} className="text-orange-600" />
+                Overdue inspections ({data.overdueInspections.length})
+              </h3>
+              {data.overdueInspections.length ? (
+                <ul className="divide-y divide-line text-xs sm:text-sm">
+                  {data.overdueInspections.map((ins) => (
+                    <li key={ins.id} className="py-2.5 flex flex-wrap justify-between gap-2">
+                      <div>
+                        <b>
+                          {ins.road}, {ins.city}
+                        </b>{' '}
+                        · {ins.overdueLabel}
+                        <p className="text-xs text-muted mt-0.5">
+                          Inspector: {ins.inspector.name} · Scheduled {dateTime(ins.scheduledAt)}
+                        </p>
+                      </div>
+                      <Link to={'/my-reports?siteId=' + ins.siteId} className="text-link text-xs font-medium">
+                        Open →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">No overdue inspections in queue.</p>
+              )}
+            </section>
+
+            <section className="panel p-5 grid gap-3 content-start">
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <Wrench size={17} className="text-link" />
+                Repeatedly repaired locations ({data.repeatedlyRepairedLocations.length})
+              </h3>
+              {data.repeatedlyRepairedLocations.length ? (
+                <ul className="divide-y divide-line text-xs sm:text-sm">
+                  {data.repeatedlyRepairedLocations.map((r) => (
+                    <li key={r.siteId} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
+                      <div>
+                        <b>
+                          {r.road}, {r.city}
+                        </b>
+                        <p className="text-xs text-muted mt-0.5">
+                          {r.totalRepairs} repair(s) ({r.approvedRepairs} approved) ·{' '}
+                          {r.confirmedRecurrences} recurrence(s) · Total{' '}
+                          {formatInr(r.totalExpenditureInr)} (Repeated:{' '}
+                          {formatInr(r.repeatedExpenditureInr)})
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={'tag ' + healthToneClass(r.healthScore)}>
+                          {r.healthScore != null ? `${r.healthScore}/100` : 'Insufficient data'}
+                        </span>
+                        <Link to={'/roads/' + r.siteId} className="text-link text-xs font-medium">
+                          Passport →
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">No repeatedly repaired sites in queue.</p>
+              )}
+            </section>
+
+            <section className="panel p-5 grid gap-3 content-start">
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <ClipboardCheck size={17} className="text-violet-600" />
+                Unverified repair claims ({data.unverifiedRepairClaims.length})
+              </h3>
+              {data.unverifiedRepairClaims.length ? (
+                <ul className="divide-y divide-line text-xs sm:text-sm">
+                  {data.unverifiedRepairClaims.map((c) => (
+                    <li key={c.repairId} className="py-2.5 flex flex-wrap justify-between gap-2">
+                      <div>
+                        <b>
+                          {c.road}, {c.city}
+                        </b>{' '}
+                        · Waiting {c.waitingHours}h
+                        <p className="text-xs text-muted mt-0.5">
+                          {c.contractorName ?? 'Recorded contractor'} ·{' '}
+                          {c.expenditureInr != null ? formatInr(c.expenditureInr) : 'Cost not recorded'}
+                          {c.contractRef ? ` · ${c.contractRef}` : ''}
+                        </p>
+                      </div>
+                      <Link to="/repair-verification" className="text-link text-xs font-medium">
+                        Verify →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">No pending repair claims awaiting inspector review.</p>
+              )}
+            </section>
+          </div>
+
+          <section className="panel p-5 grid gap-3">
+            <h3 className="font-semibold text-base">Recent accountability audit history</h3>
+            {data.auditHistory.length ? (
+              <ul className="divide-y divide-line text-xs">
+                {data.auditHistory.map((log) => (
+                  <li key={log.id} className="py-2 flex flex-wrap justify-between gap-2">
+                    <span>
+                      <b className="text-ink">{log.action}</b> · {roleNames[log.actorRole]}
+                      {log.road ? ` · ${log.road}, ${log.city}` : ''}
+                      {log.details ? ` — ${log.details}` : ''}
+                    </span>
+                    <span className="text-muted">{dateTime(log.time)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">No recent audit log entries.</p>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
+}

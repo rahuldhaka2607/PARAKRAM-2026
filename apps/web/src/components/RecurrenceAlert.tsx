@@ -143,6 +143,23 @@ export function RecurrenceAlert({
         </div>
       </dl>
 
+      {alert.warrantyReviewRequired && (
+        <div className="rounded-lg border border-amber-400 bg-amber-100/80 dark:border-amber-700 dark:bg-amber-950/50 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-semibold text-amber-950 dark:text-amber-100">
+              {alert.warrantyNotice ?? 'Potential warranty review required.'}
+            </p>
+            <p className="text-amber-900 dark:text-amber-200 mt-0.5">
+              {alert.contractRef ? `Contract ${alert.contractRef} · ` : ''}
+              {alert.warrantyExpiresAt
+                ? `Recorded warranty expires ${dateTime(alert.warrantyExpiresAt)}.`
+                : 'Confirmed during recorded warranty window.'}{' '}
+              Advisory prompt only; legal responsibility is not determined automatically.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <EvidencePreview
           imageId={alert.previousEvidenceImageId}

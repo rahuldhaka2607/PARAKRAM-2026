@@ -142,12 +142,33 @@ async function seed(db: PrismaClient, password: string, dir: string) {
         await writeFile(join(dirDemo, photoKey), before, { mode: 0o600 })
         if (i >= 2) await writeFile(join(dirDemo, key), after, { mode: 0o600 })
         const seededCost = [0, 0, 85000, 145000, 62000, 98000][i] ?? null
+        const seededContract = [null, null, 'DEL-PW-2026-041', 'GZB-MC-2026-104', 'NOD-RR-2026-072', 'DEL-RR-2026-089'][i] ?? null
+        const seededWarrantyMonths = [null, null, 12, 12, 12, 6][i] ?? null
         if (await tx.defect.findUnique({ where: { id: defectId } })) {
-          if (i >= 2 && seededCost !== null) {
-            await tx.repair.updateMany({
-              where: { id: fixedId(6, i), origin: 'seeded', expenditureInr: null },
-              data: { expenditureInr: seededCost },
+          if (i >= 2) {
+            const existingRep = await tx.repair.findUnique({
+              where: { id: fixedId(6, i) },
+              select: { completedAt: true, expenditureInr: true, contractRef: true, warrantyMonths: true },
             })
+            if (existingRep) {
+              const updates: Record<string, unknown> = {}
+              if (existingRep.expenditureInr === null && seededCost !== null) {
+                updates.expenditureInr = seededCost
+              }
+              if (!existingRep.contractRef && seededContract) {
+                updates.contractRef = seededContract
+              }
+              if (existingRep.warrantyMonths === null && seededWarrantyMonths !== null) {
+                updates.warrantyMonths = seededWarrantyMonths
+                updates.warrantyStartsAt = existingRep.completedAt
+                const exp = new Date(existingRep.completedAt.getTime())
+                exp.setUTCMonth(exp.getUTCMonth() + seededWarrantyMonths)
+                updates.warrantyExpiresAt = exp
+              }
+              if (Object.keys(updates).length) {
+                await tx.repair.update({ where: { id: fixedId(6, i) }, data: updates })
+              }
+            }
           }
           continue
         }
@@ -217,6 +238,10 @@ async function seed(db: PrismaClient, password: string, dir: string) {
           const repairId = fixedId(6, i)
 
           const completedAt = new Date(createdAt.getTime() + 5 * 86400000)
+          const warrantyExpiresAt =
+            seededWarrantyMonths != null
+              ? new Date(new Date(completedAt.getTime()).setUTCMonth(completedAt.getUTCMonth() + seededWarrantyMonths))
+              : null
           await tx.repair.create({
             data: {
               ...demo,
@@ -231,6 +256,10 @@ async function seed(db: PrismaClient, password: string, dir: string) {
               status: i === 2 ? 'SUBMITTED' : i === 4 ? 'REJECTED' : 'APPROVED',
               notes: 'Damaged section excavated, resurfaced and compacted.',
               expenditureInr: seededCost,
+              contractRef: seededContract,
+              warrantyMonths: seededWarrantyMonths,
+              warrantyStartsAt: seededWarrantyMonths != null ? completedAt : null,
+              warrantyExpiresAt,
             },
           })
           await tx.image.create({

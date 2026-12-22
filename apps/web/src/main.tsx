@@ -14,7 +14,10 @@ import { Protected, setAccount } from '@/lib/session'
 const Auth = lazy(() => import('@/pages/Auth'))
 const Report = lazy(() => import('@/pages/Report'))
 const History = lazy(() => import('@/pages/History'))
+const Passport = lazy(() => import('@/pages/Passport'))
 const Cases = lazy(() => import('@/pages/Cases'))
+const Inspections = lazy(() => import('@/pages/Inspections'))
+const Accountability = lazy(() => import('@/pages/Accountability'))
 const Admin = lazy(() => import('@/pages/Admin'))
 const Analytics = lazy(() => import('@/pages/Analytics'))
 
@@ -72,6 +75,23 @@ function App() {
             }
           />
           <Route path="/road-history" element={<History />} />
+          <Route path="/roads/:id" element={<Passport />} />
+          <Route
+            path="/inspections"
+            element={
+              <Protected roles={['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR']}>
+                <Inspections />
+              </Protected>
+            }
+          />
+          <Route
+            path="/accountability"
+            element={
+              <Protected roles={['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR']}>
+                <Accountability />
+              </Protected>
+            }
+          />
           <Route
             path="/admin"
             element={

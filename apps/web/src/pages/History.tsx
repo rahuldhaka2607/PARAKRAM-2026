@@ -8,6 +8,9 @@ import {
   Wrench,
   ClipboardCheck,
   ShieldCheck,
+  ShieldAlert,
+  ExternalLink,
+  IndianRupee,
   ImageOff,
 } from 'lucide-react'
 import type { PublicHistory, TimelineEventKind } from '@roadwatch/contracts'
@@ -18,6 +21,7 @@ import { dateTime } from '@/lib/utils'
 import { Field } from '@/components/Forms'
 import { Button } from '@/components/ui/button'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
+import { QrCodeBox } from '@/components/QrCodeBox'
 import {
   InspectionRiskExplainCard,
   RoadHealthExplainCard,
@@ -100,9 +104,9 @@ export default function History() {
           />
         </section>
       ) : (
-        <div className="grid gap-5">
-          <div className="grid gap-5 xl:grid-cols-[minmax(310px,2fr)_3fr] items-start">
-            <section className="panel p-5 grid gap-5">
+        <div className="grid gap-5 min-w-0">
+          <div className="grid gap-5 xl:grid-cols-[minmax(310px,2fr)_3fr] items-start min-w-0">
+            <section className="panel p-5 grid gap-5 min-w-0">
               <Field label="Road segment">
                 <select value={selected.id} onChange={(e) => setParams({ site: e.target.value })}>
                   {sites.map((s) => (
@@ -144,7 +148,7 @@ export default function History() {
               </div>
 
               {summary && (
-                <div className="border-t border-line pt-4 grid gap-4">
+                <div className="border-t border-line pt-4 grid gap-4 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-muted">Current condition</span>
                     <span className="tag">{summary.currentCondition}</span>
@@ -180,23 +184,79 @@ export default function History() {
                       </dd>
                     </div>
                   </dl>
-                  <div className="text-xs text-muted grid gap-1.5">
-                    <p>
-                      <b className="text-ink">First reported:</b>{' '}
-                      {summary.firstReportedAt ? dateTime(summary.firstReportedAt) : 'No complaints yet'}
-                    </p>
-                    <p>
-                      <b className="text-ink">Assigned contractors:</b>{' '}
-                      {summary.contractors.length
-                        ? summary.contractors.map((c) => c.name).join(', ')
-                        : 'None assigned yet'}
-                    </p>
-                    {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
+                  <div className="grid gap-4 min-w-0">
+                    <div className="text-xs text-muted grid gap-1.5 min-w-0">
                       <p>
-                        <b className="text-ink">Recorded repair expenditure:</b>{' '}
-                        {formatInr(summary.recordedExpenditureInr)}
+                        <b className="text-ink">First reported:</b>{' '}
+                        {summary.firstReportedAt ? dateTime(summary.firstReportedAt) : 'No complaints yet'}
                       </p>
-                    )}
+                      {summary.lastUpdatedAt && (
+                        <p>
+                          <b className="text-ink">Last updated:</b> {dateTime(summary.lastUpdatedAt)}
+                        </p>
+                      )}
+                      <p>
+                        <b className="text-ink">Assigned contractors:</b>{' '}
+                        {summary.contractors.length
+                          ? summary.contractors.map((c) => c.name).join(', ')
+                          : 'None assigned yet'}
+                      </p>
+                      <p>
+                        <b className="text-ink">Observed durability:</b>{' '}
+                        {summary.medianDurabilityDays == null
+                          ? summary.cyclesUnderObservation && summary.cyclesUnderObservation > 0
+                            ? `Under observation (${summary.cyclesUnderObservation} active cycle)`
+                            : 'No confirmed recurrence interval recorded'
+                          : summary.medianDurabilityDays < 1 && summary.medianDurabilityHours != null
+                            ? `${summary.medianDurabilityHours} hrs (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`
+                            : `${summary.medianDurabilityDays} days (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`}
+                      </p>
+                      {summary.warrantyReviewCount != null && summary.warrantyReviewCount > 0 && (
+                        <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                          <ShieldAlert size={13} />
+                          {summary.warrantyReviewCount} cycle(s): Potential warranty review required.
+                        </p>
+                      )}
+                      {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
+                        <div className="mt-1 rounded-lg border border-line bg-surface p-3 grid gap-1">
+                          <p className="font-semibold text-ink flex items-center gap-1.5">
+                            <IndianRupee size={13} className="text-link" />
+                            Recorded repair expenditure breakdown
+                          </p>
+                          <p>
+                            Total recorded: <b className="text-ink">{formatInr(summary.recordedExpenditureInr)}</b>
+                            {' · '}Repeated repair expenditure:{' '}
+                            <b className="text-ink">{formatInr(summary.repeatedRepairExpenditureInr ?? 0)}</b>
+                            {' · '}Recurrence-associated expenditure:{' '}
+                            <b className="text-ink">{formatInr(summary.recurrenceAssociatedExpenditureInr ?? 0)}</b>
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            Recorded figures summarize verified municipal bills for accountability transparency without automated attribution.
+                          </p>
+                        </div>
+                      )}
+                      <div className="pt-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="max-w-full whitespace-normal h-auto py-1.5"
+                          asChild
+                        >
+                          <Link to={`/roads/${summary.id}`}>
+                            <ExternalLink size={14} />
+                            Open public road passport
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                    <QrCodeBox
+                      url={
+                        typeof window !== 'undefined'
+                          ? `${window.location.origin}/roads/${summary.id}`
+                          : `/roads/${summary.id}`
+                      }
+                      label={`RoadWatch Passport · ${summary.road}`}
+                    />
                   </div>
                   {summary.healthBreakdown && (
                     <RoadHealthExplainCard breakdown={summary.healthBreakdown} />
@@ -326,8 +386,17 @@ export default function History() {
                           {cycle.observationWindowEnd
                             ? ` · Window closed ${dateTime(cycle.observationWindowEnd)}`
                             : ' · Under ongoing observation'}
+                          {cycle.expenditureInr != null ? ` · Cost: ${formatInr(cycle.expenditureInr)}` : ''}
+                          {cycle.contractRef ? ` · Contract: ${cycle.contractRef}` : ''}
+                          {cycle.warrantyMonths != null ? ` · Warranty: ${cycle.warrantyMonths} months` : ''}
                         </p>
                         <p className="text-xs">{cycle.notes}</p>
+                        {cycle.warrantyReviewRequired && (
+                          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                            <ShieldAlert size={13} />
+                            {cycle.warrantyNotice ?? 'Potential warranty review required.'}
+                          </p>
+                        )}
                         {cycle.firstObservedAt && (
                           <p className="text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-1.5 mt-1">
                             <Clock size={13} />
@@ -356,7 +425,12 @@ export default function History() {
                             <ShieldCheck size={15} className="text-link" />
                             Scheduled {dateTime(ins.scheduledAt)}
                           </span>
-                          <span className="tag">{ins.inspectedAt ? 'Completed' : 'Scheduled'}</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ins.intervalDays != null && (
+                              <span className="tag">{ins.intervalDays}-day follow-up</span>
+                            )}
+                            <span className="tag">{ins.inspectedAt ? 'Completed' : 'Scheduled'}</span>
+                          </div>
                         </div>
                         {ins.inspectedAt ? (
                           <p className="text-xs text-muted">

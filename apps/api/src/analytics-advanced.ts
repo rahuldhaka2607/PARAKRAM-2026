@@ -7,7 +7,7 @@ import type {
 import type { Config } from './config.js'
 import type { PrismaClient } from './generated/client.js'
 import { computeMedian, loadFilteredWorkspace } from './analytics.js'
-import { MS_PER_DAY, MS_PER_HOUR } from './recurrence.js'
+import { computeRepairExpenditureStats, MS_PER_DAY, MS_PER_HOUR } from './recurrence.js'
 
 const istMonthDay = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
@@ -58,10 +58,9 @@ export async function buildAnalyticsOverviewPayload(
   const observedRecurrenceRatePct =
     eligibleCycles > 0 ? Math.round((confirmedCycles.length / eligibleCycles) * 1000) / 10 : null
 
-  const totalRecordedExpenditureInr = allRepairs.reduce(
-    (sum, r) => sum + (r.expenditureInr ?? 0),
-    0,
-  )
+  const confirmedCycleRepairIds = new Set(confirmedCycles.map((c) => c.repairId))
+  const expStats = computeRepairExpenditureStats(allRepairs, confirmedCycleRepairIds)
+  const totalRecordedExpenditureInr = expStats.totalRecordedExpenditureInr
   const repairsWithExpenditure = allRepairs.filter((r) => r.expenditureInr !== null).length
 
   // Monthly trends (complaints, repairs, recurrences, expenditure) in IST
@@ -438,6 +437,8 @@ export async function buildAnalyticsOverviewPayload(
       medianDurabilityHours,
       durabilitySampleSize: confirmedCycles.length,
       totalRecordedExpenditureInr,
+      repeatedRepairExpenditureInr: expStats.repeatedRepairExpenditureInr,
+      recurrenceAssociatedExpenditureInr: expStats.recurrenceAssociatedExpenditureInr,
       repairsWithExpenditure,
       overdueInspectionCount: overdueInspections.length,
     },

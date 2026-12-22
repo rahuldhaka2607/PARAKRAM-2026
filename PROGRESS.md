@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 6 implementation complete. Explainable prototype Road Health Score (`0–100` across 5 bands plus `Insufficient data`, configurable weights, missing-data redistribution, duplicate exclusion), deterministic 6-factor Inspection Risk scoring, Recharts advanced analytics & expenditure tracking (`Repair.expenditureInr`), Contractor Accountability Scorecard with insufficient-evidence guards, URL-synchronized Date/City/Road/Contractor filters, and formula-safe CSV exports are verified. Awaiting user's Phase 7 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 7 implementation complete. Persistent RoadWatch Digital Road Passports (`/roads/:id` + scannable QR + PII/private-file redaction), Repair Warranty & Contract Tracking with PDF/image supporting documents (`/api/repairs/:id/warranty`, `/api/repairs/:id/documents`, `/api/documents/:id`) and `"Potential warranty review required."` alerts, Indian currency expenditure breakdowns (total, repeated-repair, and recurrence-associated expenditure), Configurable Follow-up Inspections (`7`, `30`, `90` days and custom dates across Upcoming/Overdue/Completed `/inspections`), Extended Citizen Verification (`Visible improvement`, `Damage remains`, `Damage returned`, follow-up photos, and `Request reinspection` kept strictly separate from official inspector confirmation), and the role-scoped Accountability Dashboard (`/accountability`) with preserved audit history are verified. Awaiting user's Phase 8 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -68,14 +68,23 @@
 - [x] Build interactive Recharts charts (`StatusChart.tsx`), `HealthAndRiskCard.tsx`, upgraded `Analytics.tsx`, `Dashboard.tsx`, `History.tsx`, `MapPage.tsx` (matching exact 5 health bands), `Cases.tsx`, and `FilterBar.tsx` (`Filter by road`).
 - [x] Verify deterministic fixture calculations, permissions, under-observation median exclusion, CSV escaping, desktop & mobile UI in [phase6-analytics.test.ts](apps/api/test/phase6-analytics.test.ts) and [phase-six.spec.ts](tests/e2e/phase-six.spec.ts).
 
+### Phase 7 · Accountability, digital road passports, warranties & follow-ups
+
+- [x] Apply non-destructive PostgreSQL migration [20261222040000_phase7_accountability](apps/api/prisma/migrations/20261222040000_phase7_accountability/migration.sql) extending `Repair` (`contractRef`, `warrantyMonths`, `warrantyStartsAt`, `warrantyExpiresAt`), `Inspection` (`intervalDays`, `inspectionKind`, `notes`), `Verification` (`citizenOutcome`, `requestedReinspection`, `evidenceImageId`), `CitizenFeedbackOutcome` enum, and `RepairDocument`.
+- [x] Build dedicated public Digital Road Passports (`GET /api/sites/:id/passport`, `/roads/:id`, `PassportPanel.tsx`, `QrCodeBox.tsx`, and embedded `History.tsx` links) with scannable QR codes, shareable links, observed durability, public inspection summaries, first reported issue, last updated date, and strict PII / private evidence / internal document redaction.
+- [x] Implement Repair Warranty Tracking (`PATCH /api/repairs/:id/warranty`, `POST /api/repairs/:id/documents`, access-checked `GET /api/documents/:id`) and advisory `"Potential warranty review required."` warnings when recurring damage is confirmed within the recorded warranty expiry window (without determining legal liability).
+- [x] Extend Indian rupee (`₹`) expenditure breakdowns in `recurrence.ts`, `analytics-advanced.ts`, `History.tsx`, `PassportPanel.tsx`, and `Analytics.tsx` to expose total, per-road, per-cycle, repeated-repair, and recurrence-associated expenditures neutrally without automated waste/corruption/fraud claims.
+- [x] Implement configurable follow-up inspections (`7 days`, `30 days`, `90 days`, and custom dates) plus dedicated `Overdue`, `Upcoming`, and `Completed` views (`GET /api/inspections`, `/inspections`), and extend citizen post-repair feedback (`POST /api/cases/:id/citizen-feedback`) with `Visible improvement`, `Damage remains`, `Damage returned`, optional follow-up photo evidence, and `Request reinspection` kept strictly separate from official inspector approval.
+- [x] Build the role-scoped Accountability Dashboard (`GET /api/accountability/queue`, `/accountability`) unifying early recurrence alerts, warranty review cases, overdue inspections, repeatedly repaired locations, unverified repair claims, and audit trail history.
+- [x] Verify Phase 7 end-to-end across [phase7-accountability.test.ts](apps/api/test/phase7-accountability.test.ts) and [phase-seven.spec.ts](tests/e2e/phase-seven.spec.ts) (`npm run build`, **14/14** Node/PostgreSQL tests, **8/8** Python Vision tests, **15/15** Playwright Chromium E2E tests, and live `dev:demo` migration & endpoint checks).
+
 ### Future rehearsal & later enhancements (Awaiting further instructions)
 
 - [ ] Conduct full dry-run rehearsal without map tiles or vision and verify end-to-end keyboard/offline recovery.
 
-### Phases 7–12 · Extended platform roadmap (Awaiting user instructions)
+### Phases 8–12 · Extended platform roadmap (Awaiting user instructions)
 
-- [ ] **Phase 7:** Pending user's Phase 7 prompt (scope and acceptance criteria to be confirmed sequentially).
-- [ ] **Phase 8:** Pending user's Phase 8 prompt.
+- [ ] **Phase 8:** Pending user's Phase 8 prompt (scope and acceptance criteria to be confirmed sequentially).
 - [ ] **Phase 9:** Pending user's Phase 9 prompt.
 - [ ] **Phase 10:** Pending user's Phase 10 prompt.
 - [ ] **Phase 11:** Pending user's Phase 11 prompt.
@@ -128,6 +137,10 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 6 | `npm test` (Node + Python) | Passed **12/12** Node/PostgreSQL tests (`75.3s` with `--test-concurrency=2`, including 3 fixture math & integration tests in `phase6-analytics.test.ts`) AND **8/8** Python Vision unit tests (`0.760s`). |
 | Phase 6 | `npm run test:e2e` | Passed **14/14** Playwright Chromium tests (`2.3m`) with live OpenCV Vision on port `8200` (including `phase-six.spec.ts` covering Dashboard charts/road filter/CSV href, Road History explainability, Map 5-band legend, INR repair expenditure recording, Contractor insufficient-evidence guard, and `390px` mobile layout). |
 | Phase 6 | `npm run dev:demo` live endpoints | Verified live `GET /api/analytics/overview` against `.local/pg17` (`totalRoads=6 scoredRoads=5 insufficientData=1 expenditureInr=390000`). |
+| Phase 7 | Non-destructive migration & `npm run build` | Applied `20261222040000_phase7_accountability` on `.local/pg17`; `npm run build` passed across Prisma Client (`7.8.0`), `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web` (bundling `qrcode`). |
+| Phase 7 | `npm test` (Node + Python) | Passed **14/14** Node/PostgreSQL tests (`94.7s` with `--test-concurrency=2`, including `phase7-accountability.test.ts`) AND **8/8** Python Vision unit tests (`1.308s`). |
+| Phase 7 | `npm run test:e2e` | Passed **15/15** Playwright Chromium tests (`2.3m`) with live OpenCV Vision on port `8200` (including `phase-seven.spec.ts` covering `/roads/:id` QR Passport & PII redaction, repair warranty/contract & PDF doc upload, 30-day follow-up & `/inspections` tabs, extended citizen `Damage returned` + `Request reinspection` + photo feedback, confirmation inside warranty displaying `"Potential warranty review required."`, `/accountability` dashboard, and `360px`/`390px`/`1280px`/`1440px` layouts). |
+| Phase 7 | `npm run dev:demo` live endpoints | Verified live `/api/health` (`db=True vision=True storage=True dataset=demo`), `/api/sites/:id/passport` (`Indirapuram Main Road`: `GZB-MC-2026-104`, `12` months warranty), and `/api/analytics/overview` (`expenditure=390000`). |
 
 ## Known issues and risks
 

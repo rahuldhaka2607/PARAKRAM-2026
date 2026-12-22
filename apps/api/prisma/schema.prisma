@@ -68,6 +68,12 @@ enum Decision {
   REJECT
 }
 
+enum CitizenFeedbackOutcome {
+  VISIBLE_IMPROVEMENT
+  DAMAGE_REMAINS
+  DAMAGE_RETURNED
+}
+
 enum ImageAnalysisStatus {
   PENDING
   COMPLETED
@@ -104,9 +110,10 @@ model User {
   inspections     Inspection[]
   verifications   Verification[]
   notifications    Notification[]
-  logs             ActivityLog[]
-  images           Image[]
-  reviewedImages   Image[]        @relation("ImageReuseReviewer")
+  logs            ActivityLog[]
+  images          Image[]
+  reviewedImages  Image[]          @relation("ImageReuseReviewer")
+  repairDocuments RepairDocument[]
 
   @@unique([id, dataset])
   @@index([dataset, role, active])
@@ -269,13 +276,18 @@ model Repair {
   completedAt       DateTime       @db.Timestamptz
   notes             String
   expenditureInr    Int?
+  contractRef       String?          @db.VarChar(120)
+  warrantyMonths    Int?
+  warrantyStartsAt  DateTime?        @db.Timestamptz
+  warrantyExpiresAt DateTime?        @db.Timestamptz
   photoKey          String?
-  status            ClaimStatus    @default(SUBMITTED)
-  createdAt         DateTime       @default(now()) @db.Timestamptz
-  updatedAt         DateTime       @default(now()) @updatedAt @db.Timestamptz
+  status            ClaimStatus      @default(SUBMITTED)
+  createdAt         DateTime         @default(now()) @db.Timestamptz
+  updatedAt         DateTime         @default(now()) @updatedAt @db.Timestamptz
   verifications     Verification[]
   images            Image[]
-  recurrenceReports Report[]       @relation("RepairRecurrence")
+  documents         RepairDocument[]
+  recurrenceReports Report[]         @relation("RepairRecurrence")
 
   @@unique([id, dataset])
   @@index([siteId, completedAt])
@@ -286,36 +298,60 @@ model Repair {
 }
 
 model Inspection {
-  id          String    @id @default(uuid()) @db.Uuid
-  dataset     Dataset
-  defectId    String    @db.Uuid
-  defect      Defect    @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  inspectorId String    @db.Uuid
-  inspector   User      @relation(fields: [inspectorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  scheduledAt DateTime  @db.Timestamptz
-  inspectedAt DateTime? @db.Timestamptz
-  findings    String?
-  createdAt   DateTime  @default(now()) @db.Timestamptz
-  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz
+  id             String    @id @default(uuid()) @db.Uuid
+  dataset        Dataset
+  defectId       String    @db.Uuid
+  defect         Defect    @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  inspectorId    String    @db.Uuid
+  inspector      User      @relation(fields: [inspectorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  scheduledAt    DateTime  @db.Timestamptz
+  inspectedAt    DateTime? @db.Timestamptz
+  intervalDays   Int?
+  inspectionKind String    @default("CUSTOM") @db.VarChar(32)
+  notes          String?   @db.VarChar(500)
+  findings       String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz
 
   @@index([inspectorId, scheduledAt])
   @@index([defectId])
 }
 
 model Verification {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  dataset               Dataset
+  repairId              String                  @db.Uuid
+  repair                Repair                  @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reviewerId            String                  @db.Uuid
+  reviewer              User                    @relation(fields: [reviewerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  role                  Role
+  decision              Decision
+  citizenOutcome        CitizenFeedbackOutcome?
+  requestedReinspection Boolean                 @default(false)
+  evidenceImageId       String?                 @db.Uuid
+  notes                 String
+  createdAt             DateTime                @default(now()) @db.Timestamptz
+
+  @@unique([repairId, reviewerId])
+  @@index([reviewerId, createdAt])
+}
+
+model RepairDocument {
   id         String   @id @default(uuid()) @db.Uuid
   dataset    Dataset
   repairId   String   @db.Uuid
   repair     Repair   @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  reviewerId String   @db.Uuid
-  reviewer   User     @relation(fields: [reviewerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  role       Role
-  decision   Decision
-  notes      String
+  uploaderId String   @db.Uuid
+  uploader   User     @relation(fields: [uploaderId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  docType    String   @default("OTHER") @db.VarChar(40)
+  fileName   String   @db.VarChar(160)
+  mimeType   String   @db.VarChar(80)
+  byteSize   Int
+  storageKey String   @unique
   createdAt  DateTime @default(now()) @db.Timestamptz
 
-  @@unique([repairId, reviewerId])
-  @@index([reviewerId, createdAt])
+  @@index([repairId])
+  @@index([dataset, uploaderId])
 }
 
 model Image {

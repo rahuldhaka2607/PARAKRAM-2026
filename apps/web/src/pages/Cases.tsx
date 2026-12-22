@@ -1,9 +1,23 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronDown, ClipboardList, History, Camera, ImageOff, MapPinned, SplitSquareHorizontal } from 'lucide-react'
 import {
+  CalendarClock,
+  Camera,
+  ChevronDown,
+  ClipboardList,
+  FileText,
+  FileUp,
+  History,
+  ImageOff,
+  MapPinned,
+  ShieldAlert,
+  SplitSquareHorizontal,
+} from 'lucide-react'
+import {
+  citizenFeedbackOutcomeLabels,
   recurrenceLabels,
+  repairDocumentTypes,
   reviewOutcomes,
   roleNames,
   severities,
@@ -11,7 +25,9 @@ import {
   workLabels,
   type CaseRecord,
   type CaseReportItem,
+  type CitizenFeedbackOutcome,
   type ImageAnalysisSummary,
+  type RepairDocumentType,
   type ReviewOutcome,
   type Severity,
   type SharedFilters,
@@ -60,6 +76,9 @@ function Action({
       evidence.append('photo', form.get('photo') as File)
       const rawCost = String(form.get('expenditureInr') ?? '').trim()
       const expenditureInr = rawCost ? Number(rawCost) : undefined
+      const contractRef = String(form.get('contractRef') ?? '').trim()
+      const rawWarranty = String(form.get('warrantyMonths') ?? '').trim()
+      const warrantyMonths = rawWarranty ? Number(rawWarranty) : undefined
       evidence.append(
         'details',
         JSON.stringify({
@@ -67,17 +86,25 @@ function Action({
           ...(expenditureInr !== undefined && Number.isFinite(expenditureInr)
             ? { expenditureInr }
             : {}),
+          ...(contractRef ? { contractRef } : {}),
+          ...(warrantyMonths !== undefined && Number.isFinite(warrantyMonths)
+            ? { warrantyMonths }
+            : {}),
         }),
       )
       return api('/cases/' + id + '/repairs', 'POST', evidence)
     }
-    if (form.has('scheduledAt')) {
-      const instant = new Date(form.get('scheduledAt') + '+05:30')
+    const entries = Object.fromEntries(form) as Record<string, string>
+    if (!entries.notes?.trim()) delete entries.notes
+    if (entries.presetDays && entries.presetDays !== 'CUSTOM') {
+      delete entries.scheduledAt
+    } else if (entries.scheduledAt) {
+      const instant = new Date(entries.scheduledAt + '+05:30')
       if (!(instant.getTime() > Date.now()))
         throw new Error('Select a future date and time in IST.')
-      form.set('scheduledAt', instant.toISOString())
+      entries.scheduledAt = instant.toISOString()
     }
-    return api('/cases/' + id + '/actions', 'POST', { ...base, ...Object.fromEntries(form) })
+    return api('/cases/' + id + '/actions', 'POST', { ...base, ...entries })
   })
   return (
     <form
@@ -413,8 +440,23 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
 
       {item.inspections.map((ins) => (
         <section className="grid gap-2 border-t border-line pt-4" key={ins.id}>
-          <h4 className="font-semibold">Inspection · {ins.inspector.name}</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold">Inspection · {ins.inspector.name}</h4>
+            <div className="flex flex-wrap gap-1.5">
+              {ins.intervalDays != null && (
+                <span className="tag">{ins.intervalDays}-day follow-up</span>
+              )}
+              <span className="tag">
+                {ins.inspectedAt
+                  ? 'Completed'
+                  : new Date(ins.scheduledAt).getTime() < Date.now()
+                    ? 'Overdue'
+                    : 'Upcoming'}
+              </span>
+            </div>
+          </div>
           <p className="text-muted">Scheduled for {dateTime(ins.scheduledAt)}</p>
+          {ins.notes && <p className="text-xs text-muted">Scope note: {ins.notes}</p>}
           {ins.inspectedAt ? (
             <p>
               {dateTime(ins.inspectedAt)} · {ins.findings}
@@ -438,11 +480,9 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
 
       {item.repairs.map((r) => {
         const citizen = role === 'CITIZEN'
-        const canReview =
-          (role === 'INSPECTOR' && r.status === 'SUBMITTED') ||
-          (citizen &&
-            r.status === 'APPROVED' &&
-            !r.verifications.some((v) => v.reviewerId === user.id))
+        const hasCitizenFeedback =
+          citizen && r.verifications.some((v) => v.reviewerId === user.id)
+        const canInspectorReview = role === 'INSPECTOR' && r.status === 'SUBMITTED'
         return (
           <section key={r.id} className="border-t border-line pt-4 grid gap-4">
             <div className="flex gap-4 flex-wrap">
@@ -458,40 +498,82 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
                   {r.contractor?.name} · {dateTime(r.completedAt)}
                   {r.expenditureInr != null ? ` · Expenditure: ${formatInr(r.expenditureInr)}` : ''}
                 </p>
+                {(r.contractRef || r.warrantyMonths != null) && (
+                  <p className="text-xs text-muted mt-1">
+                    {r.contractRef ? `Contract ref: ${r.contractRef}` : 'No contract ref'}
+                    {r.warrantyMonths != null ? ` · Warranty: ${r.warrantyMonths} months` : ''}
+                    {r.warrantyExpiresAt ? ` (expires ${dateTime(r.warrantyExpiresAt)})` : ''}
+                  </p>
+                )}
+                {r.warrantyReviewRequired && (
+                  <p className="mt-2 rounded-lg border border-amber-400/70 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                    <ShieldAlert size={14} className="shrink-0" />
+                    {r.warrantyNotice ?? 'Potential warranty review required.'}
+                  </p>
+                )}
                 <p className="mt-2">{r.notes}</p>
               </div>
             </div>
+            <WarrantyAndDocs
+              repair={r}
+              canEdit={officer || role === 'ADMINISTRATOR'}
+            />
             {r.verifications.map((v) => (
-              <p key={v.reviewerId} className="border-l-2 border-blue-400 pl-3">
-                <b>
-                  {roleNames[v.role]} · {v.decision === 'APPROVE' ? 'Approved' : 'Rejected'}
-                </b>{' '}
-                · {dateTime(v.createdAt)}
-                <br />
-                {v.notes}
-              </p>
+              <div key={v.reviewerId} className="border-l-2 border-blue-400 pl-3 text-sm grid gap-1">
+                <p>
+                  <b>
+                    {roleNames[v.role]} · {v.decision === 'APPROVE' ? 'Approved' : 'Rejected'}
+                  </b>{' '}
+                  · {dateTime(v.createdAt)}
+                  {v.citizenOutcome && (
+                    <span className="tag ml-2">
+                      {citizenFeedbackOutcomeLabels[v.citizenOutcome]}
+                    </span>
+                  )}
+                  {v.requestedReinspection && (
+                    <span className="tag ml-1.5 !bg-amber-100 !text-amber-900 dark:!bg-amber-900/60 dark:!text-amber-200">
+                      Reinspection requested
+                    </span>
+                  )}
+                </p>
+                <p>{v.notes}</p>
+                {v.evidenceImageId && (
+                  <a
+                    href={'/api/images/' + v.evidenceImageId}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-link font-medium inline-flex items-center gap-1"
+                  >
+                    <Camera size={12} />
+                    View citizen follow-up photo
+                  </a>
+                )}
+              </div>
             ))}
-            {canReview && (
+            {canInspectorReview && (
               <Action
                 id={item.id}
                 base={{ action: 'verify', repairId: r.id }}
-                label={citizen ? 'Send verification' : 'Save decision'}
+                label="Save decision"
               >
-                <Field
-                  label={citizen ? 'Does the repair match what you see?' : 'Review repair evidence'}
-                >
+                <Field label="Review repair evidence">
                   <select name="decision" required defaultValue="">
                     <option value="">Choose a decision</option>
-                    <option value="APPROVE">{citizen ? 'Yes, repair confirmed' : 'Approve'}</option>
-                    <option value="REJECT">
-                      {citizen ? 'No, damage remains' : 'Reject and request rework'}
-                    </option>
+                    <option value="APPROVE">Approve</option>
+                    <option value="REJECT">Reject and request rework</option>
                   </select>
                 </Field>
                 <Field label="Review notes">
                   <textarea required name="notes" minLength={3} maxLength={1000} />
                 </Field>
               </Action>
+            )}
+            {citizen && r.status === 'APPROVED' && (
+              <CitizenVerificationSection
+                caseId={item.id}
+                repairId={r.id}
+                hasExisting={Boolean(hasCitizenFeedback)}
+              />
             )}
           </section>
         )
@@ -558,25 +640,10 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
           </Field>
         </Action>
       )}
-      {officer && (
-        <Action id={item.id} base={{ action: 'schedule' }} label="Schedule inspection">
-          <div className="form-grid">
-            <Field label="Inspector">
-              <select required name="inspectorId" defaultValue="">
-                <option value="">Choose an inspector</option>
-                {data.inspectors.map((i) => (
-                  <option value={i.id} key={i.id}>
-                    {i.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Inspection time (IST)">
-              <input required type="datetime-local" name="scheduledAt" />
-            </Field>
-          </div>
-        </Action>
-      )}
+      {(officer || role === 'INSPECTOR' || role === 'ADMINISTRATOR') &&
+        data.inspectors.length > 0 && (
+          <FollowUpScheduleForm id={item.id} inspectors={data.inspectors} />
+        )}
       {canChange && item.contractor?.active && (
         <Action id={item.id} base={{}} label="Submit repair evidence" upload>
           <Field label="Repair completion photo" hint="One JPG, PNG or WebP up to 5 MB.">
@@ -585,15 +652,365 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
           <Field label="Completion notes">
             <textarea name="notes" required minLength={3} maxLength={1000} />
           </Field>
-          <Field
-            label="Recorded expenditure (₹ INR, optional)"
-            hint="Enter whole rupees spent if verified from work bill."
-          >
-            <input type="number" name="expenditureInr" min={0} max={100000000} step={1} placeholder="e.g. 95000" />
-          </Field>
+          <div className="form-grid">
+            <Field
+              label="Recorded expenditure (₹ INR, optional)"
+              hint="Enter whole rupees spent if verified from work bill."
+            >
+              <input type="number" name="expenditureInr" min={0} max={100000000} step={1} placeholder="e.g. 95000" />
+            </Field>
+            <Field label="Contract reference (optional)" hint="Work order or contract number">
+              <input name="contractRef" maxLength={120} placeholder="e.g. NOD-RR-2026-072" />
+            </Field>
+            <Field label="Warranty duration (months, optional)" hint="Months from completion">
+              <input type="number" name="warrantyMonths" min={0} max={120} step={1} placeholder="e.g. 12" />
+            </Field>
+          </div>
         </Action>
       )}
     </div>
+  )
+}
+
+function WarrantyAndDocs({
+  repair,
+  canEdit,
+}: {
+  repair: CaseRecord['repairs'][number]
+  canEdit: boolean
+}) {
+  const [editing, setEditing] = useState(false)
+  const [contractRef, setContractRef] = useState(repair.contractRef ?? '')
+  const [warrantyMonths, setWarrantyMonths] = useState(
+    repair.warrantyMonths != null ? String(repair.warrantyMonths) : '',
+  )
+  const [expenditureInr, setExpenditureInr] = useState(
+    repair.expenditureInr != null ? String(repair.expenditureInr) : '',
+  )
+  const [docType, setDocType] = useState<RepairDocumentType>('WARRANTY_DOC')
+  const [file, setFile] = useState<File | null>(null)
+
+  const saveWarranty = useAction(() =>
+    api(`/repairs/${repair.id}/warranty`, 'PATCH', {
+      contractRef: contractRef.trim() || null,
+      warrantyMonths: warrantyMonths.trim() === '' ? null : Number(warrantyMonths),
+      expenditureInr: expenditureInr.trim() === '' ? null : Number(expenditureInr),
+    }),
+  )
+
+  const uploadDoc = useAction(() => {
+    if (!file) throw new Error('Choose a PDF or image supporting document first.')
+    const body = new FormData()
+    body.append('document', file)
+    body.append('docType', docType)
+    return api(`/repairs/${repair.id}/documents`, 'POST', body)
+  })
+
+  const docs = repair.documents ?? []
+  if (!docs.length && !canEdit) return null
+
+  return (
+    <div className="grid gap-2.5">
+      {docs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted font-medium">Supporting documents:</span>
+          {docs.map((doc) => (
+            <a
+              key={doc.id}
+              href={`/api/documents/${doc.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tag !bg-soft hover:underline inline-flex items-center gap-1"
+            >
+              <FileText size={12} />
+              {doc.docType} · {doc.fileName}
+            </a>
+          ))}
+        </div>
+      )}
+      {canEdit && (
+        <div className="min-w-0">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="max-w-full whitespace-normal h-auto py-2 text-left"
+            onClick={() => setEditing((v) => !v)}
+          >
+            <FileUp size={14} />
+            {editing ? 'Hide warranty & document tools' : 'Edit warranty, expenditure & documents'}
+          </Button>
+          {editing && (
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  saveWarranty.mutate(undefined)
+                }}
+                className="grid gap-3 p-3.5 rounded-xl bg-surface border border-line"
+              >
+                <h5 className="font-semibold text-sm">Record repair warranty & cost</h5>
+                <Field label="Contract reference">
+                  <input
+                    value={contractRef}
+                    onChange={(e) => setContractRef(e.target.value)}
+                    maxLength={120}
+                    placeholder="e.g. DEL-PW-2026-041"
+                  />
+                </Field>
+                <div className="form-grid">
+                  <Field label="Warranty months">
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={warrantyMonths}
+                      onChange={(e) => setWarrantyMonths(e.target.value)}
+                      placeholder="12"
+                    />
+                  </Field>
+                  <Field label="Recorded expenditure (₹ INR)">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000000}
+                      value={expenditureInr}
+                      onChange={(e) => setExpenditureInr(e.target.value)}
+                      placeholder="145000"
+                    />
+                  </Field>
+                </div>
+                <ErrorText error={saveWarranty.error} />
+                <div className="flex items-center gap-2">
+                  <Submit busy={saveWarranty.isPending}>Save warranty details</Submit>
+                  {saveWarranty.isSuccess && (
+                    <span className="text-link text-xs" role="status">
+                      Saved
+                    </span>
+                  )}
+                </div>
+              </form>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  uploadDoc.mutate(undefined, { onSuccess: () => setFile(null) })
+                }}
+                className="grid gap-3 p-3.5 rounded-xl bg-surface border border-line"
+              >
+                <h5 className="font-semibold text-sm">Upload supporting document</h5>
+                <Field label="Document type">
+                  <select
+                    value={docType}
+                    onChange={(e) => setDocType(e.target.value as RepairDocumentType)}
+                  >
+                    {repairDocumentTypes.options.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Document file" hint="PDF, JPG, PNG, or WebP up to 5 MB.">
+                  <input
+                    type="file"
+                    className="w-full max-w-full min-w-0"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  />
+                </Field>
+                <ErrorText error={uploadDoc.error} />
+                <div className="flex items-center gap-2">
+                  <Submit busy={uploadDoc.isPending}>Upload document</Submit>
+                  {uploadDoc.isSuccess && (
+                    <span className="text-link text-xs" role="status">
+                      Uploaded
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FollowUpScheduleForm({
+  id,
+  inspectors,
+}: {
+  id: string
+  inspectors: WorkData['inspectors']
+}) {
+  const [preset, setPreset] = useState<'CUSTOM' | '7' | '30' | '90'>('CUSTOM')
+  return (
+    <Action id={id} base={{ action: 'schedule' }} label="Schedule inspection">
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        <CalendarClock size={15} className="text-link" />
+        Schedule follow-up inspection
+      </div>
+      <div className="form-grid">
+        <Field label="Inspector">
+          <select required name="inspectorId" defaultValue="">
+            <option value="">Choose an inspector</option>
+            {inspectors.map((i) => (
+              <option value={i.id} key={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Follow-up window">
+          <select
+            name="presetDays"
+            value={preset}
+            onChange={(e) => setPreset(e.target.value as typeof preset)}
+          >
+            <option value="CUSTOM">Custom date</option>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </Field>
+        {preset === 'CUSTOM' && (
+          <Field label="Inspection time (IST)">
+            <input required type="datetime-local" name="scheduledAt" />
+          </Field>
+        )}
+        <Field label="Follow-up note (optional)">
+          <input name="notes" maxLength={500} placeholder="Surface & warranty check" />
+        </Field>
+      </div>
+    </Action>
+  )
+}
+
+function CitizenVerificationSection({
+  caseId,
+  repairId,
+  hasExisting,
+}: {
+  caseId: string
+  repairId: string
+  hasExisting: boolean
+}) {
+  const [open, setOpen] = useState(!hasExisting)
+  const [selection, setSelection] = useState(hasExisting ? 'DAMAGE_RETURNED' : '')
+  const [notes, setNotes] = useState('')
+  const [requestReinspection, setRequestReinspection] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+
+  const submit = useAction(async () => {
+    const outcome: CitizenFeedbackOutcome =
+      selection === 'APPROVE'
+        ? 'VISIBLE_IMPROVEMENT'
+        : (selection as CitizenFeedbackOutcome)
+    const body = new FormData()
+    if (file) body.append('photo', file)
+    body.append(
+      'details',
+      JSON.stringify({
+        repairId,
+        outcome,
+        notes,
+        requestReinspection,
+      }),
+    )
+    return api(`/cases/${caseId}/citizen-feedback`, 'POST', body)
+  })
+
+  if (!open) {
+    return (
+      <div className="min-w-0">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="max-w-full whitespace-normal h-auto py-2 text-left"
+          onClick={() => setOpen(true)}
+        >
+          Update feedback or report returning damage
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit.mutate(undefined, {
+          onSuccess: () => {
+            setNotes('')
+            setFile(null)
+            setRequestReinspection(false)
+            setOpen(false)
+          },
+        })
+      }}
+      className="grid gap-3 p-4 rounded-xl bg-surface border border-line"
+    >
+      <p className="text-xs text-muted">
+        Citizen verification is recorded separately from official inspector repair approval.
+      </p>
+      <Field label="Does the repair match what you see?">
+        <select
+          name="decision"
+          required
+          value={selection}
+          onChange={(e) => setSelection(e.target.value)}
+        >
+          <option value="">Choose a decision</option>
+          <option value="APPROVE">Yes, repair confirmed (Visible improvement)</option>
+          <option value="DAMAGE_REMAINS">No, damage remains</option>
+          <option value="DAMAGE_RETURNED">Damage returned after repair</option>
+        </select>
+      </Field>
+      <Field label="Review notes">
+        <textarea
+          required
+          name="notes"
+          minLength={3}
+          maxLength={1000}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </Field>
+      <div className="form-grid">
+        <Field label="Additional evidence photo (optional)" hint="JPG, PNG or WebP up to 5 MB.">
+          <input
+            type="file"
+            className="w-full max-w-full min-w-0"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm pt-5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={requestReinspection}
+            onChange={(e) => setRequestReinspection(e.target.checked)}
+          />
+          Request reinspection
+        </label>
+      </div>
+      <ErrorText error={submit.error} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Submit busy={submit.isPending}>Send verification</Submit>
+        {hasExisting && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        )}
+        {submit.isSuccess && (
+          <span className="text-link text-sm" role="status">
+            Saved
+          </span>
+        )}
+      </div>
+    </form>
   )
 }
 

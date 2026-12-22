@@ -789,6 +789,12 @@ export default function MapPage() {
                     <History size={14} />
                     Open selected road history →
                   </Link>
+                  <Link
+                    className="text-link font-semibold"
+                    to={'/roads/' + selectedSite.id}
+                  >
+                    Public passport →
+                  </Link>
                   {isStaff && (
                     <Link
                       className="text-link font-semibold"

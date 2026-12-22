@@ -3,6 +3,7 @@ import { installAuth } from './auth.js'
 import { installCases } from './cases.js'
 import { installAdmin } from './admin.js'
 import { installEvidence } from './evidence.js'
+import { installAccountability } from './accountability.js'
 import { callVisionHealth } from './vision.js'
 import { errors, writeGuard, ensure } from './http.js'
 import { access, constants } from 'node:fs/promises'
@@ -27,6 +28,7 @@ export function createApp(db: PrismaClient, config: Config) {
   const protect = installAuth(app, db, config)
   installCases(app, db, config, protect)
   installEvidence(app, db, config, protect)
+  installAccountability(app, db, config, protect)
   installAdmin(app, db, config, protect)
   const isStaffUser = async (req: Request) => {
     const reader = app.locals.readOptionalUser as ((r: Request) => Promise<User | null>) | undefined

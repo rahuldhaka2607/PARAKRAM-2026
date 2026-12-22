@@ -389,15 +389,20 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
           </div>
 
           <section className="panel p-4 sm:p-5 grid gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-sm sm:text-base">
-                Location-wise recorded expenditure (₹ INR)
-              </h3>
-              <span className="text-xs text-muted">
-                Total {formatInr(ov?.totalRecordedExpenditureInr ?? 0)} across{' '}
-                {ov?.repairsWithExpenditure ?? 0} repair(s) with recorded cost
-              </span>
-            </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-sm sm:text-base">
+                  Location-wise recorded expenditure (₹ INR)
+                </h3>
+                <span className="text-xs text-muted">
+                  Total {formatInr(ov?.totalRecordedExpenditureInr ?? 0)} across{' '}
+                  {ov?.repairsWithExpenditure ?? 0} repair(s) · Repeated repairs:{' '}
+                  {formatInr(ov?.repeatedRepairExpenditureInr ?? 0)} · Confirmed recurrence
+                  associated: {formatInr(ov?.recurrenceAssociatedExpenditureInr ?? 0)}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted">
+                Recorded expenditures reflect verified contract/work-bill amounts entered on repair records and do not label expenditure as waste, corruption, or fraud.
+              </p>
             {data.cityExpenditure.length ? (
               <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4 items-center">
                 <Suspense fallback={<Loading />}>

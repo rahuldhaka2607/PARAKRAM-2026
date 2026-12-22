@@ -214,6 +214,8 @@ export const analyticsOverviewSchema = z.object({
     medianDurabilityHours: z.number().nullable(),
     durabilitySampleSize: z.number().int().nonnegative(),
     totalRecordedExpenditureInr: z.number().int().nonnegative(),
+    repeatedRepairExpenditureInr: z.number().int().nonnegative().optional(),
+    recurrenceAssociatedExpenditureInr: z.number().int().nonnegative().optional(),
     repairsWithExpenditure: z.number().int().nonnegative(),
     overdueInspectionCount: z.number().int().nonnegative(),
   }),
@@ -571,6 +573,46 @@ export const decisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'REJECT']),
   notes: z.string().trim().min(3).max(1000),
 })
+export const citizenFeedbackOutcomes = z.enum([
+  'VISIBLE_IMPROVEMENT',
+  'DAMAGE_REMAINS',
+  'DAMAGE_RETURNED',
+])
+export type CitizenFeedbackOutcome = z.infer<typeof citizenFeedbackOutcomes>
+export const citizenFeedbackOutcomeLabels: Record<CitizenFeedbackOutcome, string> = {
+  VISIBLE_IMPROVEMENT: 'Visible improvement',
+  DAMAGE_REMAINS: 'Damage remains',
+  DAMAGE_RETURNED: 'Damage returned',
+}
+export const citizenFeedbackSchema = z.strictObject({
+  repairId: z.uuid(),
+  outcome: citizenFeedbackOutcomes,
+  notes: z.string().trim().min(3).max(1000),
+  requestReinspection: z.boolean().default(false),
+})
+export const repairDocumentTypes = z.enum([
+  'WORK_ORDER',
+  'WARRANTY_DOC',
+  'COMPLETION_CERT',
+  'INVOICE',
+  'OTHER',
+])
+export type RepairDocumentType = z.infer<typeof repairDocumentTypes>
+export type RepairDocumentSummary = {
+  id: string
+  docType: string
+  fileName: string
+  mimeType: string
+  byteSize: number
+  createdAt: string
+}
+export const warrantyUpdateSchema = z.strictObject({
+  contractRef: z.string().trim().max(120).nullable().optional(),
+  warrantyMonths: z.coerce.number().int().min(0).max(120).nullable().optional(),
+  warrantyStartsAt: z.iso.datetime().nullable().optional(),
+  warrantyExpiresAt: z.iso.datetime().nullable().optional(),
+  expenditureInr: z.coerce.number().int().min(0).max(100000000).nullable().optional(),
+})
 export const imageAnalysisStatuses = z.enum([
   'PENDING',
   'COMPLETED',
@@ -735,6 +777,11 @@ export type RecurrenceAlertItem = {
   currentEvidenceImageId: string | null
   reviewNotes: string | null
   reviewedAt: string | null
+  contractRef?: string | null
+  warrantyMonths?: number | null
+  warrantyExpiresAt?: string | null
+  warrantyReviewRequired?: boolean
+  warrantyNotice?: string | null
 }
 export type CaseReportItem = {
   id: string
@@ -777,12 +824,22 @@ export type CaseRecord = {
     completedAt: string
     notes: string
     expenditureInr?: number | null
+    contractRef?: string | null
+    warrantyMonths?: number | null
+    warrantyStartsAt?: string | null
+    warrantyExpiresAt?: string | null
+    warrantyReviewRequired?: boolean
+    warrantyNotice?: string | null
+    documents?: RepairDocumentSummary[]
     status: 'APPROVED' | 'REJECTED' | 'SUBMITTED'
     contractor: Contractor | null
     images: ImageAnalysisSummary[]
     verifications: {
       role: Role
       decision: 'APPROVE' | 'REJECT'
+      citizenOutcome?: CitizenFeedbackOutcome | null
+      requestedReinspection?: boolean
+      evidenceImageId?: string | null
       notes: string
       createdAt: string
       reviewerId: string
@@ -792,6 +849,9 @@ export type CaseRecord = {
     id: string
     scheduledAt: string
     inspectedAt: string | null
+    intervalDays?: number | null
+    inspectionKind?: string | null
+    notes?: string | null
     findings: string | null
     inspector: Staff
   }[]
@@ -810,6 +870,13 @@ export type RepairCycleSummary = {
   startedAt: string | null
   contractor: Contractor | null
   notes: string
+  expenditureInr?: number | null
+  contractRef?: string | null
+  warrantyMonths?: number | null
+  warrantyStartsAt?: string | null
+  warrantyExpiresAt?: string | null
+  warrantyReviewRequired?: boolean
+  warrantyNotice?: string | null
   status: 'NO_RECURRENCE_RECORDED' | 'UNDER_OBSERVATION' | 'PENDING_OBSERVATION' | 'RECURRENCE_CONFIRMED'
   recurrenceCount: 0 | 1
   firstObservedAt: string | null
@@ -857,6 +924,13 @@ export type RoadIdentitySummary = {
   longitude: number
   origin: 'seeded' | 'submitted'
   firstReportedAt: string | null
+  lastUpdatedAt?: string | null
+  firstReportedIssue?: {
+    observedAt: string
+    category: string
+    severity: Severity | null
+    summary: string
+  } | null
   totalComplaints: number
   uniqueDefectCount: number
   confirmedRecurringCount: number
@@ -867,14 +941,116 @@ export type RoadIdentitySummary = {
   healthBreakdown?: HealthBreakdown
   inspectionRisk?: InspectionRiskInfo
   recordedExpenditureInr?: number
+  repeatedRepairExpenditureInr?: number
+  recurrenceAssociatedExpenditureInr?: number
+  medianDurabilityDays?: number | null
+  medianDurabilityHours?: number | null
+  durabilitySampleSize?: number
+  cyclesUnderObservation?: number
+  warrantyReviewCount?: number
   contractors: Contractor[]
   inspections: {
     id: string
     scheduledAt: string
     inspectedAt: string | null
+    intervalDays?: number | null
+    inspectionKind?: string | null
     findings: string | null
     defectId: string
   }[]
+}
+export type InspectionListItem = {
+  id: string
+  defectId: string
+  siteId: string
+  road: string
+  city: string
+  category: string
+  severity: Severity
+  inspector: Staff
+  scheduledAt: string
+  inspectedAt: string | null
+  intervalDays: number | null
+  inspectionKind: string
+  notes: string | null
+  findings: string | null
+  status: 'UPCOMING' | 'OVERDUE' | 'COMPLETED'
+  overdueLabel: string | null
+}
+export type InspectionsViewData = {
+  upcoming: InspectionListItem[]
+  overdue: InspectionListItem[]
+  completed: InspectionListItem[]
+  counts: { upcoming: number; overdue: number; completed: number }
+}
+export type AccountabilityQueueData = {
+  dataset: 'live' | 'demo'
+  generatedAt: string
+  earlyRecurrenceAlerts: Array<{
+    reportId: string
+    defectId: string | null
+    siteId: string
+    road: string
+    city: string
+    cycleNumber: number
+    status: 'PENDING_REVIEW' | 'CONFIRMED'
+    durationLabel: string
+    priorityBand: PriorityBand
+    priorityLabel: string
+    contractorName: string | null
+    observedAt: string
+  }>
+  warrantyReviewCases: Array<{
+    repairId: string
+    defectId: string | null
+    siteId: string
+    road: string
+    city: string
+    cycleNumber: number
+    contractorName: string | null
+    contractRef: string | null
+    completedAt: string
+    warrantyExpiresAt: string
+    confirmedAt: string
+    expenditureInr: number | null
+    notice: string
+  }>
+  overdueInspections: InspectionListItem[]
+  repeatedlyRepairedLocations: Array<{
+    siteId: string
+    road: string
+    city: string
+    approvedRepairs: number
+    totalRepairs: number
+    confirmedRecurrences: number
+    totalExpenditureInr: number
+    repeatedExpenditureInr: number
+    healthScore: number | null
+    healthLabel: string
+  }>
+  unverifiedRepairClaims: Array<{
+    repairId: string
+    defectId: string | null
+    siteId: string
+    road: string
+    city: string
+    contractorName: string | null
+    completedAt: string
+    expenditureInr: number | null
+    contractRef: string | null
+    notes: string
+    waitingHours: number
+  }>
+  auditHistory: Array<{
+    id: string
+    action: string
+    time: string
+    actorRole: Role
+    road: string | null
+    city: string | null
+    defectId: string | null
+    details: string | null
+  }>
 }
 export type PublicHistory = {
   site: Site

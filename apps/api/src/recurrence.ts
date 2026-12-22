@@ -65,6 +65,59 @@ export function classifyPriorityBand(
   return { band: 'LONG_TERM', label: 'Long-Term Recurrence', rank: 4 }
 }
 
+export const POTENTIAL_WARRANTY_REVIEW_NOTICE = 'Potential warranty review required.'
+
+export function addWarrantyMonths(start: Date, months: number): Date {
+  const d = new Date(start.getTime())
+  d.setUTCMonth(d.getUTCMonth() + months)
+  return d
+}
+
+export function computeRepairExpenditureStats(
+  repairs: { id: string; siteId?: string; defectId: string | null; status: string; expenditureInr?: number | null; completedAt: Date }[],
+  confirmedCycleRepairIds: Set<string>,
+) {
+  let totalRecordedExpenditureInr = 0
+  let repeatedRepairExpenditureInr = 0
+  let recurrenceAssociatedExpenditureInr = 0
+
+  const repairCountByDefect = new Map<string, number>()
+  const repairsBySite = new Map<string, typeof repairs>()
+  for (const r of repairs) {
+    if (r.defectId) {
+      repairCountByDefect.set(r.defectId, (repairCountByDefect.get(r.defectId) ?? 0) + 1)
+    }
+    const key = r.siteId ?? 'site'
+    const list = repairsBySite.get(key) ?? []
+    list.push(r)
+    repairsBySite.set(key, list)
+  }
+
+  const repeatedRepairIds = new Set<string>()
+  for (const list of repairsBySite.values()) {
+    const sorted = [...list].sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime())
+    sorted.forEach((r, idx) => {
+      if (idx > 0 || (r.defectId && (repairCountByDefect.get(r.defectId) ?? 0) > 1)) {
+        repeatedRepairIds.add(r.id)
+      }
+    })
+  }
+
+  for (const r of repairs) {
+    const cost = r.expenditureInr ?? 0
+    if (cost <= 0) continue
+    totalRecordedExpenditureInr += cost
+    if (repeatedRepairIds.has(r.id)) repeatedRepairExpenditureInr += cost
+    if (confirmedCycleRepairIds.has(r.id)) recurrenceAssociatedExpenditureInr += cost
+  }
+
+  return {
+    totalRecordedExpenditureInr,
+    repeatedRepairExpenditureInr,
+    recurrenceAssociatedExpenditureInr,
+  }
+}
+
 export type CycleRepairInput = {
   id: string
   origin: 'seeded' | 'submitted'
@@ -72,6 +125,11 @@ export type CycleRepairInput = {
   completedAt: Date
   createdAt: Date
   notes: string
+  expenditureInr?: number | null
+  contractRef?: string | null
+  warrantyMonths?: number | null
+  warrantyStartsAt?: Date | null
+  warrantyExpiresAt?: Date | null
   status: 'SUBMITTED' | 'APPROVED' | 'REJECTED'
   defectId: string | null
   contractor: Contractor | null
@@ -80,6 +138,8 @@ export type CycleRepairInput = {
     reviewerId: string
     role: Role
     decision: 'APPROVE' | 'REJECT'
+    citizenOutcome?: string | null
+    requestedReinspection?: boolean
     notes: string
     createdAt: Date
   }[]
@@ -119,6 +179,8 @@ export type CycleInspectionInput = {
   defectId: string
   scheduledAt: Date
   inspectedAt: Date | null
+  intervalDays?: number | null
+  inspectionKind?: string | null
   findings: string | null
 }
 
@@ -261,6 +323,9 @@ export function analyzeSiteMemory(params: {
       confirmedPerCycle.set(repair.id, confirmed)
       const interval = computeInterval(repair.completedAt, confirmed.observedAt)!
       const band = classifyPriorityBand(interval.elapsedDays, thresholds)
+      const warrantyExpiresAt = repair.warrantyExpiresAt ?? null
+      const inWarranty =
+        warrantyExpiresAt !== null && confirmed.observedAt.getTime() <= warrantyExpiresAt.getTime()
       cycles.push({
         cycleNumber,
         repairId: repair.id,
@@ -269,6 +334,13 @@ export function analyzeSiteMemory(params: {
         startedAt: repair.startedAt?.toISOString() ?? null,
         contractor: repair.contractor,
         notes: repair.notes,
+        expenditureInr: repair.expenditureInr ?? null,
+        contractRef: repair.contractRef ?? null,
+        warrantyMonths: repair.warrantyMonths ?? null,
+        warrantyStartsAt: repair.warrantyStartsAt?.toISOString() ?? null,
+        warrantyExpiresAt: warrantyExpiresAt?.toISOString() ?? null,
+        warrantyReviewRequired: inWarranty,
+        warrantyNotice: inWarranty ? POTENTIAL_WARRANTY_REVIEW_NOTICE : null,
         status: 'RECURRENCE_CONFIRMED',
         recurrenceCount: 1,
         firstObservedAt: confirmed.observedAt.toISOString(),
@@ -305,6 +377,11 @@ export function analyzeSiteMemory(params: {
         currentEvidenceImageId: allowCurr ? (confirmed.images[0]?.id ?? null) : null,
         reviewNotes: confirmed.reviewNotes,
         reviewedAt: confirmed.reviewedAt?.toISOString() ?? null,
+        contractRef: repair.contractRef ?? null,
+        warrantyMonths: repair.warrantyMonths ?? null,
+        warrantyExpiresAt: warrantyExpiresAt?.toISOString() ?? null,
+        warrantyReviewRequired: inWarranty,
+        warrantyNotice: inWarranty ? POTENTIAL_WARRANTY_REVIEW_NOTICE : null,
       }
       recurrenceAlerts.push(alert)
       pushCaseAlert(confirmed.defectId, alert)
@@ -317,6 +394,13 @@ export function analyzeSiteMemory(params: {
         startedAt: repair.startedAt?.toISOString() ?? null,
         contractor: repair.contractor,
         notes: repair.notes,
+        expenditureInr: repair.expenditureInr ?? null,
+        contractRef: repair.contractRef ?? null,
+        warrantyMonths: repair.warrantyMonths ?? null,
+        warrantyStartsAt: repair.warrantyStartsAt?.toISOString() ?? null,
+        warrantyExpiresAt: repair.warrantyExpiresAt?.toISOString() ?? null,
+        warrantyReviewRequired: false,
+        warrantyNotice: null,
         status: pending
           ? 'PENDING_OBSERVATION'
           : nextRepair
@@ -349,6 +433,9 @@ export function analyzeSiteMemory(params: {
     const band = classifyPriorityBand(interval.elapsedDays, thresholds)
     const allowPrev = match.repair.defectId ? authorizedDefectIds.has(match.repair.defectId) : false
     const allowCurr = rep.defectId ? authorizedDefectIds.has(rep.defectId) : false
+    const underWarrantyWindow =
+      match.repair.warrantyExpiresAt != null &&
+      rep.observedAt.getTime() <= match.repair.warrantyExpiresAt.getTime()
     const alert: RecurrenceAlertItem = {
       reportId: rep.id,
       defectId: rep.defectId,
@@ -375,6 +462,11 @@ export function analyzeSiteMemory(params: {
       currentEvidenceImageId: allowCurr ? (rep.images[0]?.id ?? null) : null,
       reviewNotes: rep.reviewNotes,
       reviewedAt: rep.reviewedAt?.toISOString() ?? null,
+      contractRef: match.repair.contractRef ?? null,
+      warrantyMonths: match.repair.warrantyMonths ?? null,
+      warrantyExpiresAt: match.repair.warrantyExpiresAt?.toISOString() ?? null,
+      warrantyReviewRequired: underWarrantyWindow,
+      warrantyNotice: underWarrantyWindow ? POTENTIAL_WARRANTY_REVIEW_NOTICE : null,
     }
     recurrenceAlerts.push(alert)
     pushCaseAlert(rep.defectId, alert)
@@ -791,6 +883,49 @@ export function analyzeSiteMemory(params: {
 
   timeline.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime())
 
+  const timelineTimes = [
+    ...reportsAsc.map((r) => r.observedAt.getTime()),
+    ...repairs.map((r) => r.completedAt.getTime()),
+    ...inspections.map((i) => (i.inspectedAt ?? i.scheduledAt).getTime()),
+    ...logs.map((l) => l.createdAt.getTime()),
+  ]
+  const lastUpdatedAt = timelineTimes.length
+    ? new Date(Math.max(...timelineTimes)).toISOString()
+    : null
+
+  const earliestValidReport =
+    reportsAsc.find((r) => r.status !== 'REJECTED' && r.status !== 'DUPLICATE') ?? reportsAsc[0]
+  const earliestDefect = earliestValidReport?.defectId
+    ? defects.find((d) => d.id === earliestValidReport.defectId)
+    : defects[0]
+  const firstReportedIssue = earliestValidReport
+    ? {
+        observedAt: earliestValidReport.observedAt.toISOString(),
+        category: earliestDefect?.category ?? 'Road defect',
+        severity: null,
+        summary: earliestValidReport.description,
+      }
+    : null
+
+  const confirmedCycleRepairIds = new Set(confirmedPerCycle.keys())
+  const expStats = computeRepairExpenditureStats(repairs, confirmedCycleRepairIds)
+  const confirmedCycleDays = cycles
+    .filter((c) => c.recurrenceCount === 1 && c.elapsedDays !== null)
+    .map((c) => c.elapsedDays!)
+  const sortedDays = [...confirmedCycleDays].sort((a, b) => a - b)
+  const medianDurabilityDays = sortedDays.length
+    ? Math.round(
+        (sortedDays.length % 2 === 1
+          ? sortedDays[Math.floor(sortedDays.length / 2)]
+          : (sortedDays[sortedDays.length / 2 - 1] + sortedDays[sortedDays.length / 2]) / 2) *
+          10,
+      ) / 10
+    : null
+  const warrantyReviewCount = cycles.filter((c) => c.warrantyReviewRequired).length
+  const cyclesUnderObservation = cycles.filter(
+    (c) => c.status === 'UNDER_OBSERVATION' || c.status === 'PENDING_OBSERVATION',
+  ).length
+
   return {
     summary: {
       id: site.id,
@@ -802,6 +937,8 @@ export function analyzeSiteMemory(params: {
       longitude: site.longitude,
       origin: site.origin,
       firstReportedAt: reportsAsc[0]?.observedAt.toISOString() ?? null,
+      lastUpdatedAt,
+      firstReportedIssue,
       totalComplaints: reports.length,
       uniqueDefectCount: uniqueIds.size,
       confirmedRecurringCount,
@@ -809,6 +946,13 @@ export function analyzeSiteMemory(params: {
       approvedRepairCount: approvedRepairs.length,
       currentCondition,
       priority: sitePriority,
+      recordedExpenditureInr: expStats.totalRecordedExpenditureInr,
+      repeatedRepairExpenditureInr: expStats.repeatedRepairExpenditureInr,
+      recurrenceAssociatedExpenditureInr: expStats.recurrenceAssociatedExpenditureInr,
+      medianDurabilityDays,
+      durabilitySampleSize: confirmedCycleDays.length,
+      cyclesUnderObservation,
+      warrantyReviewCount,
       contractors: [...contractorsMap.values()],
       inspections: inspections
         .slice()
@@ -817,6 +961,8 @@ export function analyzeSiteMemory(params: {
           id: ins.id,
           scheduledAt: ins.scheduledAt.toISOString(),
           inspectedAt: ins.inspectedAt?.toISOString() ?? null,
+          intervalDays: ins.intervalDays ?? null,
+          inspectionKind: ins.inspectionKind ?? 'CUSTOM',
           findings: ins.findings,
           defectId: ins.defectId,
         })),

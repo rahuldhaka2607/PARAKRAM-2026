@@ -24,12 +24,14 @@ import {
   healthWeightsFromConfig,
 } from './health-risk.js'
 import {
+  addWarrantyMonths,
   analyzeSiteMemory,
   classifyPriorityBand,
   comparePriority,
   computeInterval,
   findApplicableRepair,
   haversineMetres,
+  MS_PER_DAY,
   sortApprovedRepairs,
   thresholdsFromConfig,
 } from './recurrence.js'
@@ -68,7 +70,10 @@ const commands = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('schedule'),
     inspectorId: z.uuid(),
-    scheduledAt: z.iso.datetime(),
+    scheduledAt: z.iso.datetime().optional(),
+    presetDays: z.enum(['7', '30', '90', 'CUSTOM']).optional(),
+    inspectionKind: z.string().trim().max(32).optional(),
+    notes: z.string().trim().max(500).optional(),
   }),
   z.strictObject({ action: z.literal('inspect'), inspectionId: z.uuid(), findings: note }),
   z.strictObject({ action: z.literal('verify'), repairId: z.uuid(), ...decisionSchema.shape }),
@@ -79,7 +84,7 @@ const permissions: Record<z.infer<typeof commands>['action'], Role[]> = {
   severity: ['MUNICIPAL_OFFICER', 'INSPECTOR'],
   review: ['MUNICIPAL_OFFICER'],
   start_repair: ['MUNICIPAL_OFFICER'],
-  schedule: ['MUNICIPAL_OFFICER'],
+  schedule: ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'],
   inspect: ['INSPECTOR'],
   verify: ['INSPECTOR', 'CITIZEN'],
 }
@@ -274,9 +279,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     })
   })
 
-  app.get('/api/sites/:id/history', async (req, res) => {
-    const id = z.uuid().parse(req.params.id)
-    const user = await optionalUser(req)
+  async function buildPublicSiteHistoryPayload(id: string, user: User | null) {
     const record = await db.roadSegment.findFirstOrThrow({
       where: { id, ...publicWhere },
       select: {
@@ -298,6 +301,8 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 defectId: true,
                 scheduledAt: true,
                 inspectedAt: true,
+                intervalDays: true,
+                inspectionKind: true,
                 findings: true,
               },
             },
@@ -353,6 +358,10 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             createdAt: true,
             notes: true,
             expenditureInr: true,
+            contractRef: true,
+            warrantyMonths: true,
+            warrantyStartsAt: true,
+            warrantyExpiresAt: true,
             status: true,
             contractor: true,
             images,
@@ -361,6 +370,8 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 reviewerId: true,
                 role: true,
                 decision: true,
+                citizenOutcome: true,
+                requestedReinspection: true,
                 notes: true,
                 createdAt: true,
               },
@@ -482,21 +493,30 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           : null,
     })
 
-    const recordedExpenditureInr = repairs.reduce((s, r) => s + (r.expenditureInr ?? 0), 0)
-
-    res.json({
+    return {
       site: road,
       events,
       summary: {
         ...memory.summary,
         healthBreakdown,
         inspectionRisk,
-        recordedExpenditureInr,
       },
       cycles: memory.cycles,
       recurrenceAlerts: memory.recurrenceAlerts,
       timeline: memory.timeline,
-    })
+    }
+  }
+
+  app.get('/api/sites/:id/history', async (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const user = await optionalUser(req)
+    res.json(await buildPublicSiteHistoryPayload(id, user))
+  })
+
+  app.get('/api/sites/:id/passport', async (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const user = await optionalUser(req)
+    res.json(await buildPublicSiteHistoryPayload(id, user))
   })
 
   app.get(
@@ -575,6 +595,9 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 inspector: { select: staff },
                 scheduledAt: true,
                 inspectedAt: true,
+                intervalDays: true,
+                inspectionKind: true,
+                notes: true,
                 findings: true,
               },
             },
@@ -588,12 +611,30 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 completedAt: true,
                 notes: true,
                 expenditureInr: true,
+                contractRef: true,
+                warrantyMonths: true,
+                warrantyStartsAt: true,
+                warrantyExpiresAt: true,
                 contractor: true,
                 images,
+                documents: {
+                  orderBy: { createdAt: 'desc' },
+                  select: {
+                    id: true,
+                    docType: true,
+                    fileName: true,
+                    mimeType: true,
+                    byteSize: true,
+                    createdAt: true,
+                  },
+                },
                 verifications: {
                   select: {
                     reviewerId: true,
                     decision: true,
+                    citizenOutcome: true,
+                    requestedReinspection: true,
+                    evidenceImageId: true,
                     notes: true,
                     role: true,
                     createdAt: true,
@@ -609,7 +650,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               orderBy: { name: 'asc' },
             })
           : [],
-        officer
+        isStaff
           ? db.user.findMany({ where: { dataset, active: true, role: 'INSPECTOR' }, select: staff })
           : [],
         admin
@@ -623,6 +664,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       const siteIds = [...new Set(cases.map((c) => c.site.id))]
       const prioritiesByDefect = new Map<string, PriorityInfo>()
       const alertsByDefect = new Map<string, RecurrenceAlertItem[]>()
+      const warrantyByRepairId = new Map<string, { warrantyReviewRequired: boolean; warrantyNotice: string | null }>()
       const reportsBySite = new Map<
         string,
         { id: string; description: string; observedAt: string; status: string }[]
@@ -675,6 +717,11 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 completedAt: true,
                 createdAt: true,
                 notes: true,
+                expenditureInr: true,
+                contractRef: true,
+                warrantyMonths: true,
+                warrantyStartsAt: true,
+                warrantyExpiresAt: true,
                 status: true,
                 contractor: true,
                 images,
@@ -717,6 +764,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           })
           for (const [k, v] of mem.casePriorities) prioritiesByDefect.set(k, v)
           for (const [k, v] of mem.caseAlerts) alertsByDefect.set(k, v)
+          for (const cyc of mem.cycles) {
+            warrantyByRepairId.set(cyc.repairId, {
+              warrantyReviewRequired: Boolean(cyc.warrantyReviewRequired),
+              warrantyNotice: cyc.warrantyNotice ?? null,
+            })
+          }
         }
       }
 
@@ -733,6 +786,8 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         repairs: c.repairs.map((rep) => ({
           ...rep,
           images: rep.images.map(serializeImageSummary),
+          warrantyReviewRequired: warrantyByRepairId.get(rep.id)?.warrantyReviewRequired ?? false,
+          warrantyNotice: warrantyByRepairId.get(rep.id)?.warrantyNotice ?? null,
         })),
       }))
 
@@ -1145,10 +1200,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     protect(['MUNICIPAL_OFFICER'], async (req, res, user) => {
       const id = z.uuid().parse(req.params.id)
       const { bytes, details } = await receive(req, res)
-      const { notes, expenditureInr } = z
+      const { notes, expenditureInr, contractRef, warrantyMonths } = z
         .strictObject({
           notes: note,
           expenditureInr: z.coerce.number().int().min(0).max(100000000).nullable().optional(),
+          contractRef: z.string().trim().max(120).nullable().optional(),
+          warrantyMonths: z.coerce.number().int().min(0).max(120).nullable().optional(),
         })
         .parse(details)
       const repair = await storePhoto(bytes, config, db, user.id, (photo) =>
@@ -1181,6 +1238,8 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               orderBy: { createdAt: 'asc' },
               select: { createdAt: true },
             })
+            const completedAt = new Date()
+            const hasWarranty = warrantyMonths != null && warrantyMonths > 0
             const row = await tx.repair.create({
               data: {
                 siteId: item.siteId,
@@ -1191,8 +1250,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 contractorId: contractor.id,
                 notes,
                 expenditureInr: expenditureInr ?? null,
+                contractRef: contractRef || null,
+                warrantyMonths: warrantyMonths ?? null,
+                warrantyStartsAt: hasWarranty ? completedAt : null,
+                warrantyExpiresAt: hasWarranty ? addWarrantyMonths(completedAt, warrantyMonths!) : null,
                 startedAt: startedLog?.createdAt ?? null,
-                completedAt: new Date(),
+                completedAt,
                 photoKey: photo.storageKey,
               },
               select: { id: true },
@@ -1319,19 +1382,42 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               break
             }
             case 'schedule': {
-              const { inspectorId } = input
-              const scheduledAt = new Date(input.scheduledAt)
-              ensure(scheduledAt.getTime() > Date.now(), 400, 'Choose a future inspection time.')
+              const { inspectorId, presetDays, notes: scheduleNotes } = input
+              const nowMs = Date.now()
+              let scheduledAt: Date
+              let intervalDays: number | null = null
+              let inspectionKind = input.inspectionKind || 'CUSTOM'
+              if (presetDays && presetDays !== 'CUSTOM') {
+                intervalDays = Number(presetDays)
+                scheduledAt = new Date(nowMs + intervalDays * MS_PER_DAY)
+                inspectionKind = `FOLLOW_UP_${intervalDays}D`
+              } else {
+                ensure(Boolean(input.scheduledAt), 400, 'Select an inspection time or follow-up interval.')
+                scheduledAt = new Date(input.scheduledAt!)
+                ensure(scheduledAt.getTime() > nowMs, 400, 'Choose a future inspection time.')
+              }
               await tx.user.findFirstOrThrow({
                 where: { id: inspectorId, dataset, role: 'INSPECTOR', active: true },
               })
               await tx.inspection.create({
-                data: { defectId: id, dataset, scheduledAt, inspectorId },
+                data: {
+                  defectId: id,
+                  dataset,
+                  scheduledAt,
+                  inspectorId,
+                  intervalDays,
+                  inspectionKind,
+                  notes: scheduleNotes || null,
+                },
               })
-              await log(tx, user.id, id, 'SCHEDULE', 'Inspection scheduled on ' + road, [
-                inspectorId,
-                ...owners,
-              ])
+              await log(
+                tx,
+                user.id,
+                id,
+                'SCHEDULE',
+                `${intervalDays ? `${intervalDays}-day follow-up inspection` : 'Inspection'} scheduled on ${road}`,
+                [inspectorId, ...owners],
+              )
               break
             }
             case 'inspect': {

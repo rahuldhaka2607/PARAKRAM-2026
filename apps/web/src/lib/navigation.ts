@@ -10,6 +10,8 @@ import {
   HardHat,
   Shield,
   Settings2,
+  CalendarCheck2,
+  FileCheck2,
 } from 'lucide-react'
 export const groups = [
   {
@@ -26,6 +28,8 @@ export const groups = [
     pages: [
       { title: 'Road History', path: '/road-history', icon: History },
       { title: 'Repair Verification', path: '/repair-verification', icon: ShieldCheck },
+      { title: 'Follow-up Inspections', path: '/inspections', icon: CalendarCheck2 },
+      { title: 'Accountability', path: '/accountability', icon: FileCheck2 },
       { title: 'Recurrence Analytics', path: '/recurrence-analytics', icon: Repeat2 },
       { title: 'Contractor Analytics', path: '/contractor-analytics', icon: HardHat },
     ],
@@ -51,11 +55,14 @@ export function workTitle(role?: Role) {
 }
 export function navigationFor(role?: Role) {
   const admin = ['/admin', '/contractor-analytics', '/recurrence-analytics']
+  const staffOnly = ['/inspections', '/accountability']
+  const isStaff = role === 'ADMINISTRATOR' || role === 'MUNICIPAL_OFFICER' || role === 'INSPECTOR'
   return groups.map((g) => ({
     ...g,
     pages: g.pages
       .filter((p) => {
         if (admin.includes(p.path)) return role === 'ADMINISTRATOR'
+        if (staffOnly.includes(p.path)) return isStaff
         if (p.path === '/report-damage') return !role || role === 'CITIZEN'
         if (p.path === '/repair-verification') return role === 'CITIZEN' || role === 'INSPECTOR'
         return true
