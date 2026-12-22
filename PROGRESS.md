@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phases 0–10 Complete (Integration QA Review & Release Handover Ready for GPT Codex). Added missing regression tests in [phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) (granted GPS, invalid/missing photo validation, inspector repair rejection/rework resubmission, admin officer assignment, Hindi + Dark reload persistence), verified live server shutdown/restart database persistence (`npm run dev:demo` Cycles 1–2), updated `.env.example`, `README.md`, `AGENTS.md`, `HANDOFF.md`, and created [FINAL_HANDOVER.md](FINAL_HANDOVER.md). See [local setup](README.md) for commands, [FINAL_HANDOVER.md](FINAL_HANDOVER.md), [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 11.1 audit complete against [364080c](https://github.com/rahuldhaka2607/PARAKRAM-2026/commit/364080cba0ac45bd99c2f193c063647a8c693de2). The build and 23 Node/Python tests passed. Chromium passed 17 of 18 checks. See the [current audit](PHASE_11_AUDIT.md) for six high-priority findings, the [setup instructions](README.md) to run locally and the [Phase 10 handover](FINAL_HANDOVER.md) for the historical baseline. Phase 11.2 has not started.
 
 ## Completed
 
@@ -47,8 +47,6 @@
 - [x] Upgrade `MapPage.tsx` with interactive severity markers, zoom-aware marker clustering, GPS location + accuracy ring (with graceful denial fallback), draggable coordinate picker linked to `Report.tsx`, shared `FilterBar` (search, city, category, severity, status, recurrence, dates, staff contractor), 5 data-driven visualization modes, dynamic legend, full-screen toggle, and offline tile fallback with accessible site list.
 - [x] Upgrade `Dashboard.tsx` and `StatusChart.tsx` with clickable KPIs (total reported defects, open complaints, awaiting verification, verified repairs, confirmed recurring defects, median observed durability + sample size, pending inspections), priority inspection queue, location-wise distribution, monthly IST recurrence trends, recent activity, and automatic React Query cache invalidation after writes.
 - [x] Reconcile counts, median durability sample size, empty filters, denied GPS, failed tiles, and write/reload persistence in `apps/api/test/dashboard-map.test.ts` and `tests/e2e/phase-four.spec.ts`.
-
-## Pending
 
 ### Phase 5 · Image evidence
 
@@ -102,18 +100,28 @@
 - [x] Add [tests/e2e/phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) verifying granted GPS coordinates, missing/invalid form blocking, inspector `REJECT` rework flow + officer resubmission, admin officer reassignment, and simultaneous Hindi + Dark mode reload persistence.
 - [x] Verify full build (`npm run build`), integration & Vision unit suites (`npm test`: **15/15** Node/PostgreSQL + **8/8** Python Vision), full Playwright suite (`npm run test:e2e`: **18/18**), live `npm run dev:demo` shutdown/restart persistence, updated [README.md](README.md), [AGENTS.md](AGENTS.md), [PROGRESS.md](PROGRESS.md), [HANDOFF.md](HANDOFF.md), [.env.example](.env.example), and authored [FINAL_HANDOVER.md](FINAL_HANDOVER.md).
 
+### Phase 11.1 · Independent baseline audit
+
+- [x] Verified the Phase 10 revision against GitHub main and reviewed the documentation, implementation, contracts, schema, eight migrations and launch scripts.
+- [x] Ran the documented setup, build, test and demo commands. Used disposable databases for workflow checks. Reopened the existing demo with zero pending migrations.
+- [x] Classified 34 features in [PHASE_11_AUDIT.md](PHASE_11_AUDIT.md) with 19 verified working and 15 partially working. Inspected 80 first viewports at 1440, 1366, 768 and 390 px plus three Hindi/dark captures.
+- [x] Recorded 24 findings (0 P0, 6 P1, 16 P2 including one test defect, 2 P3). This phase changed documentation only. No fixes, database reset or deployment.
+
+## Pending
+
 ### Future rehearsal & later enhancements (Awaiting further instructions)
 
-- [ ] Configure `app.set('trust proxy', 1)` for production reverse-proxy rate limiting and attach cloud object storage / optional ONNX detector weights before public launch.
+- [ ] Verify the actual trusted proxy path, client rate limiting, durable private file storage and backup recovery before launch. Evaluate the optional detector separately if model weights become available.
 
-### Phases 11–12 · Extended platform roadmap (Awaiting GPT Codex refinement / user instructions)
+### Phases 11.2–12 · Proposed work awaiting instructions
 
-- [ ] **Phase 11:** Pending user prompt after GPT Codex refinement.
+- [ ] **Phase 11.2** · Address public data exposure, the failing dashboard test, filtered recurrence rates, warranty boundaries, older complaint lookups and inconsistent duplicate and recurrence states.
+- [ ] **Phases 11.3–11.10** · See the [proposed sequence and acceptance checks](PHASE_11_AUDIT.md#recommended-refinement-plan).
 - [ ] **Phase 12:** Pending user prompt after GPT Codex refinement.
 
 ### Later analytics
 
-- [ ] Define the evidence and sample size needed for durability comparisons. Contractor analytics currently show assignments and approved repair counts.
+- [ ] Validate the two-cycle contractor ranking threshold and define comparable observation windows. Keep recorded repair amounts distinct from verified payments.
 
 ## Every phase
 
@@ -172,9 +180,14 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 10 | `npm run build` & `npm test` | Passed `npm run build` cleanly (`23.60s` Vite build, Prisma Client `7.8.0`); `npm test` passed **15/15** Node/PostgreSQL integration/unit tests (`145.9s`, zero skips) and **8/8** Python Vision tests (`1.497s`). |
 | Phase 10 | `npm run test:e2e` | Passed **18/18** Playwright Chromium E2E specs (`5.7m`) covering Auth & Phases 1–10 including new [phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) (`26.0s`, granted GPS, invalid/missing photo validation, `REJECT` rework resubmission, admin officer assignment, Hindi+Dark reload persistence). |
 | Phase 10 | Live `npm run dev:demo` restart persistence | Verified identical database counts (`reports=6`, `totalDefects=6`, `verified=2`, `totalRoads=6`, `exp=390000`, `/api/track` `6` items, public PDF `8928` bytes, `/api/demo/story` `7` steps, `/api/health` all `true`) across full shutdown and restart. |
+| Phase 11.1 | `npm ci`, `npm run setup`, `npm run build`, `npm run test` | Passed in Cloud on Linux, Node 24.22.3 and Python 3.12.14. **15/15** Node/PostgreSQL and **8/8** Python vision tests passed. |
+| Phase 11.1 | `npm run test:e2e` | **17/18** Chromium tests passed (2.8 min). [Phase 4 line 37](tests/e2e/phase-four.spec.ts#L37) matched two dashboard elements during navigation. A separate destination-specific browser check passed the map, critical report, reload and severity checks. The original suite exited 1. |
+| Phase 11.1 | `npm run dev:demo` | React, API, PostgreSQL, storage and FastAPI verified. Six synthetic reports, four open complaints, two verified repairs, zero confirmed recurrences, one pending inspection. Shared desktop Chromium rendered the dashboard. No hosted HTTP preview was available. |
 
 ## Known issues and risks
 
+- [Phase 11.1 defect register](PHASE_11_AUDIT.md#prioritized-defects) supersedes earlier readiness claims. A public passport response included synthetic review text and a filtered recurrence rate reached 200%. Resolve all six P1 findings before public release.
+- The full Chromium suite remains at 17/18 for this revision in Cloud. The 18/18 Phase 10 result is a historical run.
 - The Cloud browser cannot reach OpenStreetMap tiles. The offline panel, site list and retry control were verified. Check online tiles on the presentation network before the demo.
 - This environment lacks a native Prisma download route. The pinned Prisma WebAssembly migration engine works here with Node 24.5+ and emits an experimental import warning.
 - Seed evidence uses labelled illustrations. Use locally supplied, non-identifying photos to demonstrate actual uploads.
