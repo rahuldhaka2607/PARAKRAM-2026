@@ -19,6 +19,97 @@ export const priorityBands = z.enum([
   'BASELINE',
 ])
 export type PriorityBand = z.infer<typeof priorityBands>
+export const severities = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+export type Severity = z.infer<typeof severities>
+export const severityLabels: Record<Severity, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+}
+export const workStatuses = z.enum([
+  'OPEN',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'AWAITING_REVIEW',
+  'REWORK',
+  'REPAIRED',
+])
+export type WorkStatus = z.infer<typeof workStatuses>
+export const recurrenceFilterValues = z.enum([
+  'ALL',
+  'POSSIBLE',
+  'CONFIRMED',
+  'ANY',
+  'NO_RECURRENCE',
+  'VERY_EARLY',
+  'EARLY',
+  'MODERATE',
+  'LONG_TERM',
+])
+export type RecurrenceFilter = z.infer<typeof recurrenceFilterValues>
+
+export const sharedFilterSchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(100).optional(),
+  category: z.string().trim().max(80).optional(),
+  severity: severities.optional(),
+  status: z.union([workStatuses, z.literal('ACTIVE')]).optional(),
+  recurrence: recurrenceFilterValues.optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  contractorId: z.uuid().optional(),
+  siteId: z.uuid().optional(),
+})
+export type SharedFilters = z.infer<typeof sharedFilterSchema>
+
+export const priorityInfoSchema = z.object({
+  band: priorityBands,
+  label: z.string(),
+  rank: z.number(),
+  reason: z.string(),
+  elapsedDays: z.number().nullable(),
+  elapsedHours: z.number().nullable(),
+  priorConfirmedRecurrences: z.number(),
+})
+
+export const siteSchema = z.object({
+  id: z.uuid(),
+  road: z.string(),
+  city: z.string(),
+  landmark: z.string().nullable(),
+  direction: z.string().nullable().optional(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  origin,
+  severity: severities.optional(),
+  categories: z.array(z.string()).optional(),
+  workStatuses: z.array(workStatuses).optional(),
+  totalReports: z.number().int().nonnegative().optional(),
+  uniqueDefects: z.number().int().nonnegative().optional(),
+  openDefects: z.number().int().nonnegative().optional(),
+  approvedRepairs: z.number().int().nonnegative().optional(),
+  confirmedRecurrences: z.number().int().nonnegative().optional(),
+  pendingRecurrences: z.number().int().nonnegative().optional(),
+  pendingInspections: z.number().int().nonnegative().optional(),
+  latestObservedAt: z.string().nullable().optional(),
+  latestRepairAt: z.string().nullable().optional(),
+  medianDurabilityDays: z.number().nullable().optional(),
+  priority: priorityInfoSchema.nullable().optional(),
+  currentCondition: z.string().optional(),
+  healthScore: z.number().min(0).max(100).nullable().optional(),
+  healthLabel: z.string().optional(),
+  contractorIds: z.array(z.string()).optional(),
+})
+
+export const sitesSchema = z.object({
+  dataset,
+  sites: z.array(siteSchema),
+  cities: z.array(z.string()).optional(),
+  contractors: z
+    .array(z.object({ id: z.uuid(), name: z.string(), city: z.string() }))
+    .optional(),
+})
 
 export const dashboardSchema = z.object({
   dataset,
@@ -26,31 +117,86 @@ export const dashboardSchema = z.object({
   pending: z.int().nonnegative(),
   repairs: z.int().nonnegative(),
   roads: z.int().nonnegative(),
+  totalDefects: z.int().nonnegative().optional(),
+  openComplaints: z.int().nonnegative().optional(),
+  awaitingVerification: z.int().nonnegative().optional(),
+  verifiedRepairs: z.int().nonnegative().optional(),
+  confirmedRecurrences: z.int().nonnegative().optional(),
+  medianDurabilityDays: z.number().nullable().optional(),
+  medianDurabilityHours: z.number().nullable().optional(),
+  durabilitySampleSize: z.int().nonnegative().optional(),
+  pendingInspections: z.int().nonnegative().optional(),
   recent: z.array(
     z.object({
       id: z.uuid(),
       origin,
       observedAt: z.iso.datetime(),
       status: reportStatuses,
+      siteId: z.uuid().optional(),
       site: z.object({ road: z.string(), city: z.string() }),
     }),
   ),
+  recentActivity: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        status: z.string(),
+        role: z.string(),
+        time: z.iso.datetime(),
+        road: z.string(),
+        city: z.string(),
+        siteId: z.uuid(),
+        defectId: z.uuid().nullable(),
+        origin,
+      }),
+    )
+    .optional(),
+  locationDistribution: z
+    .array(
+      z.object({
+        city: z.string(),
+        reports: z.int().nonnegative(),
+        defects: z.int().nonnegative(),
+        openComplaints: z.int().nonnegative(),
+        approvedRepairs: z.int().nonnegative(),
+        confirmedRecurrences: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
+  recurrenceTrends: z
+    .array(
+      z.object({
+        period: z.string(),
+        label: z.string(),
+        reports: z.int().nonnegative(),
+        confirmedRecurrences: z.int().nonnegative(),
+        approvedRepairs: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
+  priorityQueue: z
+    .array(
+      z.object({
+        siteId: z.uuid(),
+        road: z.string(),
+        city: z.string(),
+        landmark: z.string().nullable(),
+        severity: severities,
+        openDefects: z.int().nonnegative(),
+        pendingInspections: z.int().nonnegative(),
+        confirmedRecurrences: z.int().nonnegative(),
+        defectId: z.uuid().nullable(),
+        priority: priorityInfoSchema,
+      }),
+    )
+    .optional(),
+  cities: z.array(z.string()).optional(),
+  contractors: z
+    .array(z.object({ id: z.uuid(), name: z.string(), city: z.string() }))
+    .optional(),
 })
-export const sitesSchema = z.object({
-  dataset,
-  sites: z.array(
-    z.object({
-      id: z.uuid(),
-      road: z.string(),
-      city: z.string(),
-      landmark: z.string().nullable(),
-      direction: z.string().nullable().optional(),
-      latitude: z.number().min(-90).max(90),
-      longitude: z.number().min(-180).max(180),
-      origin,
-    }),
-  ),
-})
+
 export const healthSchema = z.object({
   database: z.boolean(),
   vision: z.boolean(),
@@ -129,6 +275,7 @@ export const reportSchema = z
   .strictObject({
     requestId: z.uuid(),
     category: z.enum(categories),
+    severity: severities.optional(),
     description: z.string().trim().min(10).max(1000),
     gpsAccuracy: z.number().min(0).max(5000).optional(),
     submissionMode: submissionModes.optional(),
@@ -194,7 +341,7 @@ export const recurrenceLabels: Record<RecurrenceStatus, string> = {
   UNRELATED: 'Unrelated nearby damage',
   REJECTED: 'Rejected observation',
 }
-export type Site = z.infer<typeof sitesSchema>['sites'][number]
+export type Site = z.infer<typeof siteSchema>
 export type Contractor = {
   id: string
   name: string
@@ -203,15 +350,7 @@ export type Contractor = {
   origin: 'seeded' | 'submitted'
 }
 export type Staff = Pick<User, 'id' | 'name'>
-export type PriorityInfo = {
-  band: PriorityBand
-  label: string
-  rank: number
-  reason: string
-  elapsedDays: number | null
-  elapsedHours: number | null
-  priorConfirmedRecurrences: number
-}
+export type PriorityInfo = z.infer<typeof priorityInfoSchema>
 export type RecurrenceAlertItem = {
   reportId: string
   defectId: string | null
@@ -240,6 +379,7 @@ export type CaseReportItem = {
   observedAt: string
   status: z.infer<typeof reportStatuses>
   origin: 'seeded' | 'submitted'
+  severity: Severity | null
   gpsAccuracy: number | null
   direction: string | null
   possibleRecurrence: boolean
@@ -254,6 +394,7 @@ export type CaseReportItem = {
 export type CaseRecord = {
   id: string
   category: string
+  severity: Severity
   status: keyof typeof workLabels
   origin: 'seeded' | 'submitted'
   createdAt: string
@@ -383,6 +524,7 @@ export type NearbyCandidate = {
   unresolvedDefects: {
     defectId: string
     category: string
+    severity: Severity
     status: keyof typeof workLabels
     reportId: string
     description: string
@@ -405,3 +547,5 @@ export type NearbyResponse = {
   hasSimilarDamage: boolean
   candidates: NearbyCandidate[]
 }
+export type DashboardData = z.infer<typeof dashboardSchema>
+export type SitesData = z.infer<typeof sitesSchema>

@@ -1,13 +1,14 @@
-import express from 'express'
+import express, { type Request } from 'express'
 import { installAuth } from './auth.js'
 import { installCases } from './cases.js'
 import { installAdmin } from './admin.js'
 import { installEvidence } from './evidence.js'
 import { errors, writeGuard } from './http.js'
 import { access, constants } from 'node:fs/promises'
-import { dashboardSchema, sitesSchema, healthSchema } from '@roadwatch/contracts'
+import { dashboardSchema, sitesSchema, healthSchema, type User } from '@roadwatch/contracts'
 import type { PrismaClient } from './generated/client.js'
 import type { Config } from './config.js'
+import { buildDashboardPayload, buildSitesPayload, parseSharedFilters } from './analytics.js'
 
 export function createApp(db: PrismaClient, config: Config) {
   const app = express()
@@ -19,6 +20,11 @@ export function createApp(db: PrismaClient, config: Config) {
   installCases(app, db, config, protect)
   installEvidence(app, db, config, protect)
   installAdmin(app, db, dataset, protect)
+  const isStaffUser = async (req: Request) => {
+    const reader = app.locals.readOptionalUser as ((r: Request) => Promise<User | null>) | undefined
+    const user = reader ? await reader(req) : null
+    return Boolean(user && ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role))
+  }
   app.get('/api/health', async (_req, res) => {
     const [database, vision, storage] = await Promise.all([
       db.roadSegment
@@ -36,54 +42,17 @@ export function createApp(db: PrismaClient, config: Config) {
       .status(database && storage ? 200 : 503)
       .json(healthSchema.parse({ database, vision, storage, dataset }))
   })
-  app.get('/api/dashboard', async (_req, res) => {
-    const [roads, reports, pending, repairs, recent] = await db.$transaction(
-      [
-        db.roadSegment.count({ where }),
-        db.report.count({ where }),
-        db.report.count({ where: { ...where, status: 'PENDING' } }),
-        db.repair.count({ where: { ...where, status: 'APPROVED' } }),
-        db.report.findMany({
-          where,
-          orderBy: { observedAt: 'desc' },
-          take: 5,
-          select: {
-            id: true,
-            origin: true,
-            observedAt: true,
-            status: true,
-            site: { select: { road: true, city: true } },
-          },
-        }),
-      ],
-      { isolationLevel: 'RepeatableRead' },
-    )
-    res.json(
-      dashboardSchema.parse({
-        dataset,
-        roads,
-        reports,
-        pending,
-        repairs,
-        recent: recent.map((row) => ({ ...row, observedAt: row.observedAt.toISOString() })),
-      }),
-    )
+  app.get('/api/dashboard', async (req, res) => {
+    const filters = parseSharedFilters(req.query)
+    const staff = await isStaffUser(req)
+    const payload = await buildDashboardPayload(db, config, filters, staff)
+    res.json(dashboardSchema.parse(payload))
   })
-  app.get('/api/sites', async (_req, res) => {
-    const sites = await db.roadSegment.findMany({
-      where,
-      orderBy: { road: 'asc' },
-      select: {
-        id: true,
-        origin: true,
-        road: true,
-        city: true,
-        landmark: true,
-        latitude: true,
-        longitude: true,
-      },
-    })
-    res.json(sitesSchema.parse({ dataset, sites }))
+  app.get('/api/sites', async (req, res) => {
+    const filters = parseSharedFilters(req.query)
+    const staff = await isStaffUser(req)
+    const payload = await buildSitesPayload(db, config, filters, staff)
+    res.json(sitesSchema.parse(payload))
   })
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint unavailable' })

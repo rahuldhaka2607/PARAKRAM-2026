@@ -1,7 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { categories, type NearbyResponse, type Site } from '@roadwatch/contracts'
-import { Link } from 'react-router-dom'
+import {
+  categories,
+  severities,
+  severityLabels,
+  type NearbyResponse,
+  type Severity,
+  type Site,
+} from '@roadwatch/contracts'
+import { Link, useSearchParams } from 'react-router-dom'
 import { MapPin, LocateFixed, CheckCircle2, AlertTriangle, ThumbsUp, PlusCircle, Split } from 'lucide-react'
 import { Heading, Failure, Loading, Empty } from '@/components/Common'
 import { Button } from '@/components/ui/button'
@@ -22,14 +29,16 @@ function metres(lat: number, lon: number, s: Site) {
 }
 
 export default function Report() {
+  const [searchParams] = useSearchParams()
   const { data, isPending, isError, refetch } = useSites()
-  const [id, setId] = useState('')
+  const [id, setId] = useState(() => searchParams.get('site') ?? '')
   const [cityName, setCityName] = useState('')
   const [roadName, setRoadName] = useState('')
   const [direction, setDirection] = useState('')
   const [category, setCategory] = useState<string>(categories[0])
-  const [lat, setLat] = useState('')
-  const [lon, setLon] = useState('')
+  const [severity, setSeverity] = useState<Severity>('MEDIUM')
+  const [lat, setLat] = useState(() => searchParams.get('lat') ?? '')
+  const [lon, setLon] = useState(() => searchParams.get('lon') ?? '')
   const [accuracy, setAccuracy] = useState('')
   const [locating, setLocating] = useState(false)
   const [gps, setGps] = useState('')
@@ -127,6 +136,7 @@ export default function Report() {
       JSON.stringify({
         requestId,
         category: fields.get('category'),
+        severity,
         description: fields.get('description'),
         ...(accuracy !== '' && Number.isFinite(Number(accuracy))
           ? { gpsAccuracy: Number(accuracy) }
@@ -442,17 +452,32 @@ export default function Report() {
               </div>
             )}
 
-            <Field label="Damage type">
-              <select
-                name="category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </Field>
+            <div className="form-grid">
+              <Field label="Damage type">
+                <select
+                  name="category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Estimated severity">
+                <select
+                  name="severity"
+                  value={severity}
+                  onChange={(e) => setSeverity(e.target.value as Severity)}
+                >
+                  {severities.options.map((s) => (
+                    <option key={s} value={s}>
+                      {severityLabels[s as Severity]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
             <Field label="Description">
               <textarea
                 name="description"

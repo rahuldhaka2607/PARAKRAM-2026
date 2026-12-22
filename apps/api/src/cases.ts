@@ -5,6 +5,7 @@ import {
   decisionSchema,
   reportReviewSchema,
   reportSchema,
+  severities,
   supportReportSchema,
   type NearbyCandidate,
   type PriorityInfo,
@@ -16,6 +17,7 @@ import type { Config } from './config.js'
 import { visibleCases, type Protect } from './auth.js'
 import { Problem, ensure } from './http.js'
 import { receive, storePhoto } from './evidence.js'
+import { dateBounds, parseSharedFilters } from './analytics.js'
 import {
   analyzeSiteMemory,
   classifyPriorityBand,
@@ -52,6 +54,7 @@ const nearbyQuerySchema = z.object({
 const commands = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('officer'), officerId: z.uuid() }),
   z.strictObject({ action: z.literal('contractor'), contractorId: z.uuid() }),
+  z.strictObject({ action: z.literal('severity'), severity: severities }),
   z.strictObject({ action: z.literal('review'), notes: note }),
   z.strictObject({
     action: z.literal('start_repair'),
@@ -68,6 +71,7 @@ const commands = z.discriminatedUnion('action', [
 const permissions: Record<z.infer<typeof commands>['action'], Role[]> = {
   officer: ['ADMINISTRATOR'],
   contractor: ['MUNICIPAL_OFFICER'],
+  severity: ['MUNICIPAL_OFFICER', 'INSPECTOR'],
   review: ['MUNICIPAL_OFFICER'],
   start_repair: ['MUNICIPAL_OFFICER'],
   schedule: ['MUNICIPAL_OFFICER'],
@@ -148,6 +152,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           select: {
             id: true,
             category: true,
+            severity: true,
             status: true,
             reports: {
               where: { status: { in: ['PENDING', 'CONFIRMED'] } },
@@ -210,6 +215,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           return {
             defectId: d.id,
             category: d.category,
+            severity: d.severity,
             status: d.status,
             reportId: rep.id,
             description: rep.description,
@@ -425,19 +431,48 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
 
   app.get(
     '/api/cases',
-    protect([], async (_req, res, user) => {
+    protect([], async (req, res, user) => {
       const admin = user.role === 'ADMINISTRATOR',
         officer = user.role === 'MUNICIPAL_OFFICER'
       const scope = visibleCases(user)
+      const filters = parseSharedFilters(req.query)
+      const { fromDate, toDate } = dateBounds(filters)
+      const isStaff = admin || officer || user.role === 'INSPECTOR'
       const [cases, contractors, inspectors, officers] = await Promise.all([
         db.defect.findMany({
-          where: { dataset, ...scope },
+          where: {
+            dataset,
+            ...scope,
+            ...(filters.siteId ? { siteId: filters.siteId } : {}),
+            ...(filters.category ? { category: filters.category } : {}),
+            ...(filters.severity ? { severity: filters.severity } : {}),
+            ...(filters.status
+              ? filters.status === 'ACTIVE'
+                ? { status: { not: 'REPAIRED' } }
+                : { status: filters.status }
+              : {}),
+            ...(isStaff && filters.contractorId ? { contractorId: filters.contractorId } : {}),
+            ...(filters.city ? { site: { city: { equals: filters.city, mode: 'insensitive' } } } : {}),
+            ...(fromDate || toDate
+              ? {
+                  reports: {
+                    some: {
+                      observedAt: {
+                        ...(fromDate ? { gte: fromDate } : {}),
+                        ...(toDate ? { lte: toDate } : {}),
+                      },
+                    },
+                  },
+                }
+              : {}),
+          },
           orderBy: { updatedAt: 'desc' },
           select: {
             id: true,
             createdAt: true,
             origin: true,
             category: true,
+            severity: true,
             status: true,
             site: { select: siteSelect },
             officer: { select: staff },
@@ -450,6 +485,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 observedAt: true,
                 status: true,
                 origin: true,
+                severity: true,
                 gpsAccuracy: true,
                 direction: true,
                 possibleRecurrence: true,
@@ -613,7 +649,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         }
       }
 
-      const enriched = cases.map((c) => ({
+      let enriched = cases.map((c) => ({
         ...c,
         priority: prioritiesByDefect.get(c.id) ?? null,
         recurrenceAlerts: alertsByDefect.get(c.id) ?? [],
@@ -623,6 +659,39 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           supportCount: _count.supports,
         })),
       }))
+
+      if (filters.q) {
+        const qLower = filters.q.toLowerCase()
+        enriched = enriched.filter((c) =>
+          [
+            c.site.road,
+            c.site.city,
+            c.site.landmark ?? '',
+            c.site.direction ?? '',
+            c.category,
+            ...c.reports.map((r) => r.description),
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(qLower),
+        )
+      }
+
+      if (filters.recurrence && filters.recurrence !== 'ALL') {
+        const rf = filters.recurrence
+        enriched = enriched.filter((c) => {
+          const hasPossible = c.recurrenceAlerts.some((a) => a.status === 'PENDING_REVIEW')
+          const hasConfirmed = c.recurrenceAlerts.some((a) => a.status === 'CONFIRMED')
+          if (rf === 'POSSIBLE') return hasPossible
+          if (rf === 'CONFIRMED') return hasConfirmed
+          if (rf === 'ANY') return hasPossible || hasConfirmed
+          if (rf === 'NO_RECURRENCE') return !hasPossible && !hasConfirmed
+          return (
+            c.priority?.band === rf ||
+            c.recurrenceAlerts.some((a) => a.priorityBand === rf)
+          )
+        })
+      }
 
       if (user.role === 'INSPECTOR') {
         enriched.sort((a, b) => comparePriority(a.priority, b.priority))
@@ -641,6 +710,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         location,
         description,
         category,
+        severity,
         gpsAccuracy,
         submissionMode,
         targetDefectId,
@@ -698,7 +768,14 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                   orderBy: { id: 'asc' },
                 }))
               defect = await tx.defect.create({
-                data: { siteId: segment.id, category, dataset, origin, officerId: officer?.id },
+                data: {
+                  siteId: segment.id,
+                  category,
+                  severity: severity ?? 'MEDIUM',
+                  dataset,
+                  origin,
+                  officerId: officer?.id,
+                },
               })
             }
 
@@ -718,6 +795,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 siteId: segment.id,
                 defectId: defect.id,
                 description,
+                severity: severity ?? null,
                 gpsAccuracy: gpsAccuracy ?? null,
                 direction: ('direction' in location ? location.direction : undefined) || segment.direction || null,
                 origin,
@@ -1079,6 +1157,19 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               await log(tx, user.id, id, 'ASSIGN_OFFICER', 'Complaint assigned on ' + road, [
                 officerId,
               ])
+              break
+            }
+            case 'severity': {
+              await tx.defect.update({ where: { id }, data: { severity: input.severity } })
+              await log(
+                tx,
+                user.id,
+                id,
+                'UPDATE_SEVERITY',
+                'Damage severity updated on ' + road,
+                owners,
+                input.severity,
+              )
               break
             }
             case 'review': {

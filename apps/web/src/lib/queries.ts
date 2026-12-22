@@ -1,22 +1,39 @@
 import { useQuery } from '@tanstack/react-query'
-import { dashboardSchema, sitesSchema, healthSchema } from '@roadwatch/contracts'
+import {
+  dashboardSchema,
+  sitesSchema,
+  healthSchema,
+  type SharedFilters,
+} from '@roadwatch/contracts'
+import { filterQueryString } from '@/lib/filters'
+
 async function load(path: string, allowDegraded = false) {
-  const response = await fetch('/api/' + path, { signal: AbortSignal.timeout(6500) })
+  const response = await fetch('/api/' + path, {
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(6500),
+  })
   if (!response.ok && !allowDegraded) throw new Error('Service unavailable')
   return response.json()
 }
-export const useSites = () =>
-  useQuery({
-    queryKey: ['sites'],
+
+export const useSites = (filters?: SharedFilters, userScope = 'guest') => {
+  const qs = filterQueryString(filters)
+  return useQuery({
+    queryKey: ['sites', userScope, qs],
     refetchInterval: 60000,
-    queryFn: async () => sitesSchema.parse(await load('sites')),
+    queryFn: async () => sitesSchema.parse(await load(qs ? 'sites?' + qs : 'sites')),
   })
-export const useDashboard = () =>
-  useQuery({
-    queryKey: ['dashboard'],
+}
+
+export const useDashboard = (filters?: SharedFilters, userScope = 'guest') => {
+  const qs = filterQueryString(filters)
+  return useQuery({
+    queryKey: ['dashboard', userScope, qs],
     refetchInterval: 60000,
-    queryFn: async () => dashboardSchema.parse(await load('dashboard')),
+    queryFn: async () => dashboardSchema.parse(await load(qs ? 'dashboard?' + qs : 'dashboard')),
   })
+}
+
 export const useHealth = () =>
   useQuery({
     queryKey: ['health'],

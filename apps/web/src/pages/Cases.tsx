@@ -1,33 +1,41 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { ChevronDown, ClipboardList, History, Camera, ImageOff } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChevronDown, ClipboardList, History, Camera, ImageOff, MapPinned } from 'lucide-react'
 import {
   recurrenceLabels,
   reviewOutcomes,
   roleNames,
+  severities,
+  severityLabels,
   workLabels,
   type CaseRecord,
   type CaseReportItem,
   type ReviewOutcome,
+  type Severity,
+  type SharedFilters,
   type WorkData,
   type User,
 } from '@roadwatch/contracts'
 import { api, useSession, useAction } from '@/lib/session'
 import { workTitle } from '@/lib/navigation'
+import { filterQueryString, filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
 import { dateTime } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Empty, Failure, Heading, Loading } from '@/components/Common'
 import { ErrorText, Field, Submit } from '@/components/Forms'
+import { FilterBar } from '@/components/FilterBar'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
 
-export const useCases = (id?: string) =>
-  useQuery({
-    queryKey: ['cases', id],
+export const useCases = (id?: string, filters?: SharedFilters) => {
+  const qs = filterQueryString(filters)
+  return useQuery({
+    queryKey: ['cases', id, qs],
     enabled: !!id,
-    queryFn: () => api<WorkData>('/cases'),
+    queryFn: () => api<WorkData>(qs ? '/cases?' + qs : '/cases'),
     refetchInterval: 30000,
   })
+}
 
 function Action({
   id,
@@ -406,6 +414,19 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
           </Field>
         </Action>
       )}
+      {(officer || role === 'INSPECTOR') && (
+        <Action id={item.id} base={{ action: 'severity' }} label="Update severity">
+          <Field label="Damage severity">
+            <select name="severity" defaultValue={item.severity}>
+              {severities.options.map((s) => (
+                <option key={s} value={s}>
+                  {severityLabels[s as Severity]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </Action>
+      )}
       {officer && ['OPEN', 'ASSIGNED', 'REWORK'].includes(item.status) && (
         <Action id={item.id} label="Assign contractor" base={{ action: 'contractor' }}>
           <Field label="Contractor">
@@ -462,10 +483,12 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
 
 export default function Cases({ verification = false }: { verification?: boolean }) {
   const user = useSession().data!
-  const { data, isPending, isError, refetch } = useCases(user.id)
-  const [filter, setFilter] = useState('')
+  const [params, setParams] = useSearchParams()
+  const filters = readFilters(params)
+  const { data, isPending, isError, refetch } = useCases(user.id, verification ? undefined : filters)
   const [open, setOpen] = useState<string>()
   const verifyCitizen = user.role === 'CITIZEN'
+  const isStaff = ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role)
   const items = (data?.cases ?? []).filter(
     (item) =>
       !verification ||
@@ -473,9 +496,10 @@ export default function Cases({ verification = false }: { verification?: boolean
         verifyCitizen ? r.status === 'APPROVED' : r.status === 'SUBMITTED',
       ),
   )
-  const filtered = items.filter((item) => !filter || item.status === filter)
+  const cities = [...new Set((data?.cases ?? []).map((c) => c.site.city))].sort()
+  const filtered = items
   return (
-    <>
+    <div className="grid gap-4">
       <Heading
         title={verification ? 'Repair Verification' : workTitle(user.role)}
         description={
@@ -488,15 +512,32 @@ export default function Cases({ verification = false }: { verification?: boolean
               : 'Open a complaint to see its evidence, assignments and progress.'
         }
       >
-        {verifyCitizen && (
-          <Button asChild>
-            <Link to="/report-damage">
-              <Camera />
-              Report Damage
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to={withFilters('/live-map', filters)}>
+              <MapPinned />
+              Live Map
             </Link>
           </Button>
-        )}
+          {verifyCitizen && (
+            <Button asChild>
+              <Link to="/report-damage">
+                <Camera />
+                Report Damage
+              </Link>
+            </Button>
+          )}
+        </div>
       </Heading>
+      {!verification && (
+        <FilterBar
+          filters={filters}
+          onChange={(next) => setParams(filtersToSearchParams(next))}
+          onReset={() => setParams({})}
+          cities={cities}
+          contractors={isStaff ? data?.contractors : undefined}
+        />
+      )}
       {isPending ? (
         <Loading />
       ) : isError ? (
@@ -510,11 +551,18 @@ export default function Cases({ verification = false }: { verification?: boolean
             {!verification && (
               <select
                 className="control !w-auto"
-                value={filter}
+                value={filters.status ?? ''}
                 aria-label="Filter complaints"
-                onChange={(e) => setFilter(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  const next = { ...filters }
+                  if (!val) delete next.status
+                  else next.status = val as SharedFilters['status']
+                  setParams(filtersToSearchParams(next))
+                }}
               >
                 <option value="">All statuses</option>
+                <option value="ACTIVE">Open / Unresolved complaints</option>
                 {Object.entries(workLabels).map(([key, value]) => (
                   <option key={key} value={key}>
                     {value}
@@ -557,6 +605,7 @@ export default function Cases({ verification = false }: { verification?: boolean
                       )}
                     </div>
                     <div className="flex flex-wrap gap-2 items-center">
+                      <span className="tag">{severityLabels[item.severity]}</span>
                       {item.recurrenceAlerts.some((a) => a.status === 'PENDING_REVIEW') && (
                         <span className="tag !bg-amber-100 !text-amber-900 dark:!bg-amber-900/60 dark:!text-amber-200">
                           Possible recurrence
@@ -594,6 +643,6 @@ export default function Cases({ verification = false }: { verification?: boolean
           )}
         </section>
       )}
-    </>
+    </div>
   )
 }

@@ -1,7 +1,5 @@
-import { useSession } from '@/lib/session'
-import { navigationFor, workTitle } from '@/lib/navigation'
 import { lazy, Suspense } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Camera,
   ClipboardList,
@@ -14,14 +12,27 @@ import {
   ShieldCheck,
   ChartNoAxesCombined,
   Files,
+  Repeat2,
+  Timer,
+  ClipboardCheck,
+  Activity,
 } from 'lucide-react'
+import { severityLabels, type Severity } from '@roadwatch/contracts'
+import { useSession } from '@/lib/session'
+import { navigationFor, workTitle } from '@/lib/navigation'
 import { useDashboard } from '@/lib/queries'
-import { indianDate } from '@/lib/utils'
+import { filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
+import { dateTime, indianDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Heading, Loading, Failure, Empty } from '@/components/Common'
+import { FilterBar } from '@/components/FilterBar'
 import { Scene } from '@/components/Brand'
 
 const StatusChart = lazy(() => import('./StatusChart'))
+const RecurrenceTrendsChart = lazy(() =>
+  import('./StatusChart').then((m) => ({ default: m.RecurrenceTrendsChart })),
+)
+
 const quick = [
   { icon: MapPinned, title: 'Live Road Map', to: '/live-map' },
   { icon: History, title: 'Road History', to: '/road-history' },
@@ -30,148 +41,270 @@ const quick = [
 ]
 
 export default function Dashboard() {
+  const [params, setParams] = useSearchParams()
+  const filters = readFilters(params)
   const { data: user } = useSession()
+  const isStaff = Boolean(
+    user && ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role),
+  )
   const links = navigationFor(user?.role).flatMap((g) => g.pages)
-  const { data, isPending, isError, refetch } = useDashboard()
+  const { data, isPending, isError, refetch } = useDashboard(
+    filters,
+    isStaff ? user?.id ?? 'staff' : 'public',
+  )
+
+  const listTarget = (overrides: Parameters<typeof withFilters>[2]) =>
+    isStaff ? withFilters('/my-reports', filters, overrides) : withFilters('/live-map', filters, overrides)
+
+  const durabilityValue =
+    data?.medianDurabilityDays == null
+      ? 'No samples'
+      : data.medianDurabilityDays < 1 && data.medianDurabilityHours != null
+        ? `${data.medianDurabilityHours} h`
+        : `${data.medianDurabilityDays} d`
+
   const stats = [
     {
-      name: 'Total reports',
+      name: 'Total reported defects',
+      sub: `Total reports: ${(data?.reports ?? 0).toLocaleString('en-IN')}`,
       icon: ClipboardList,
-      value: data?.reports,
+      value: (data?.totalDefects ?? data?.reports ?? 0).toLocaleString('en-IN'),
       colour: 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
+      to: listTarget({}),
     },
     {
-      name: 'Pending review',
+      name: 'Open complaints',
+      sub: `${(data?.pending ?? 0).toLocaleString('en-IN')} pending observation(s)`,
       icon: Clock3,
-      value: data?.pending,
+      value: (data?.openComplaints ?? data?.pending ?? 0).toLocaleString('en-IN'),
       colour: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+      to: listTarget({ status: 'ACTIVE' }),
     },
     {
-      name: 'Approved repairs',
+      name: 'Repairs awaiting verification',
+      sub: 'Submitted completion claims',
+      icon: ShieldCheck,
+      value: (data?.awaitingVerification ?? 0).toLocaleString('en-IN'),
+      colour: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
+      to:
+        user?.role === 'INSPECTOR'
+          ? '/repair-verification'
+          : listTarget({ status: 'AWAITING_REVIEW' }),
+    },
+    {
+      name: 'Verified repairs',
+      sub: `${(data?.roads ?? 0).toLocaleString('en-IN')} tracked road sites`,
       icon: Wrench,
-      value: data?.repairs,
+      value: (data?.verifiedRepairs ?? data?.repairs ?? 0).toLocaleString('en-IN'),
       colour: 'bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-300',
+      to: listTarget({ status: 'REPAIRED' }),
     },
     {
-      name: 'Road sites',
-      icon: MapPinned,
-      value: data?.roads,
+      name: 'Confirmed recurring defects',
+      sub: 'Verified repeat cycles',
+      icon: Repeat2,
+      value: (data?.confirmedRecurrences ?? 0).toLocaleString('en-IN'),
+      colour: 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300',
+      to: listTarget({ recurrence: 'CONFIRMED' }),
+    },
+    {
+      name: 'Median observed durability',
+      sub: `Sample size: ${data?.durabilitySampleSize ?? 0}`,
+      icon: Timer,
+      value: durabilityValue,
       colour: 'bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-300',
+      to: withFilters('/live-map', filters, { recurrence: 'CONFIRMED' }),
+    },
+    {
+      name: 'Pending inspections',
+      sub: `${(data?.priorityQueue?.length ?? 0).toLocaleString('en-IN')} site(s) in queue`,
+      icon: ClipboardCheck,
+      value: (data?.pendingInspections ?? 0).toLocaleString('en-IN'),
+      colour: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
+      to: isStaff ? withFilters('/my-reports', filters) : withFilters('/live-map', filters, { status: 'ACTIVE' }),
     },
   ]
+
+  const distribution = data?.locationDistribution ?? []
+  const trends = data?.recurrenceTrends ?? []
+  const queue = data?.priorityQueue ?? []
+  const activity = data?.recentActivity ?? []
+
   return (
-    <>
+    <div className="grid gap-5">
       <Heading
         title="Dashboard"
         description={'Road network overview · ' + indianDate.format(new Date())}
       >
-        <Button asChild>
-          <Link to={!user || user.role === 'CITIZEN' ? '/report-damage' : '/my-reports'}>
-            {!user || user.role === 'CITIZEN' ? (
-              <>
-                <Camera />
-                Report Damage
-              </>
-            ) : (
-              <>
-                <Files />
-                {workTitle(user.role)}
-              </>
-            )}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to={withFilters('/live-map', filters)}>
+              <MapPinned />
+              Live Map
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to={!user || user.role === 'CITIZEN' ? '/report-damage' : withFilters('/my-reports', filters)}>
+              {!user || user.role === 'CITIZEN' ? (
+                <>
+                  <Camera />
+                  Report Damage
+                </>
+              ) : (
+                <>
+                  <Files />
+                  {workTitle(user.role)}
+                </>
+              )}
+            </Link>
+          </Button>
+        </div>
       </Heading>
+
+      <FilterBar
+        filters={filters}
+        onChange={(next) => setParams(filtersToSearchParams(next))}
+        onReset={() => setParams({})}
+        cities={data?.cities ?? []}
+        contractors={isStaff ? data?.contractors : undefined}
+      />
+
       {isPending ? (
         <Loading />
       ) : isError ? (
         <Failure retry={refetch} />
       ) : (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-5 mb-5">
-            {stats.map(({ name, value, colour, icon: Icon }) => (
-              <section
-                className="panel flex justify-between items-center gap-1 p-3 sm:p-5 max-sm:relative"
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+            {stats.map(({ name, sub, value, colour, icon: Icon, to }) => (
+              <Link
+                to={to}
                 key={name}
+                className="panel flex justify-between items-start gap-2 p-3.5 sm:p-5 hover:border-blue-400 transition max-sm:relative"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="text-[13px] sm:text-sm text-muted font-medium tracking-[-.02em]">
                     {name}
                   </p>
-                  <p className="text-3xl font-semibold mt-2 tracking-tight">
-                    {value?.toLocaleString('en-IN')}
+                  <p className="text-2xl sm:text-3xl font-semibold mt-1.5 tracking-tight">
+                    {value}
                   </p>
+                  <p className="text-xs text-muted mt-1">{sub}</p>
                 </div>
                 <span
                   className={
-                    'rounded-xl p-2.5 max-sm:absolute max-sm:bottom-3 max-sm:right-3 max-sm:p-2 max-sm:rounded-lg max-sm:[&_svg]:size-[17px] ' +
+                    'rounded-xl p-2.5 shrink-0 max-sm:p-2 max-sm:rounded-lg max-sm:[&_svg]:size-[17px] ' +
                     colour
                   }
                 >
                   <Icon size={21} />
                 </span>
-              </section>
+              </Link>
             ))}
           </div>
-          <div className="grid xl:grid-cols-[1.7fr_1fr] gap-5">
+
+          <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5">
             <section className="panel flex flex-col">
               <div className="panel-head border-b border-line">
-                <h3>Recent reports</h3>
+                <h3>Priority inspection queue</h3>
                 <Link
-                  to="/my-reports"
+                  to={isStaff ? withFilters('/my-reports', filters) : withFilters('/live-map', filters, { recurrence: 'ANY' })}
                   className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                 >
-                  {workTitle(user?.role)}
+                  View all
                   <ArrowUpRight size={15} />
                 </Link>
               </div>
-              {data.recent.length ? (
+              {queue.length ? (
                 <ul>
-                  {data.recent.map((row) => (
-                    <li
-                      key={row.id}
-                      className="border-b border-line last:border-0 px-5 py-4 flex flex-wrap justify-between gap-3 items-center text-sm"
-                    >
-                      <div>
-                        <b>{row.site.road}</b> · {row.site.city}
-                        <p className="text-muted mt-1">
-                          {indianDate.format(new Date(row.observedAt))}{' '}
-                          {row.origin === 'seeded' && ' · Demo seed'}
-                        </p>
-                      </div>
-                      <span className="text-xs font-semibold text-link">{row.status}</span>
+                  {queue.slice(0, 6).map((item) => (
+                    <li key={item.siteId} className="border-b border-line last:border-0">
+                      <Link
+                        to={
+                          isStaff
+                            ? withFilters('/my-reports', filters, { siteId: item.siteId })
+                            : '/road-history?site=' + item.siteId
+                        }
+                        className="px-5 py-3.5 flex flex-wrap justify-between gap-3 items-center text-sm hover:bg-soft/60 transition"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <b>{item.road}</b>
+                            <span className="text-muted">· {item.city}</span>
+                            <span className="tag">{severityLabels[item.severity as Severity]}</span>
+                          </div>
+                          <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
+                            {item.priority.reason}
+                          </p>
+                        </div>
+                        <span className="text-xs text-muted shrink-0">
+                          {item.openDefects} open · {item.confirmedRecurrences} recurrence(s)
+                        </span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <Empty
-                  icon={<Scene index={0} />}
-                  title="No damage reports yet"
-                  description="Reports from citizens will appear here."
+                  icon={<ClipboardCheck size={30} />}
+                  title="No priority inspections pending"
+                  description="Sites with new observations or post-repair alerts will appear here."
                 />
               )}
             </section>
-            <section className="panel">
-              <div className="panel-head">
-                <h3>Quick access</h3>
+
+            <section className="panel flex flex-col">
+              <div className="panel-head border-b border-line">
+                <h3>Location-wise complaint distribution</h3>
+                <span className="text-xs text-muted">{distribution.length} cities</span>
               </div>
-              <div className="px-4 pb-4">
-                {quick
-                  .filter((link) => links.some((p) => p.path === link.to))
-                  .map(({ icon: Icon, title, to }) => (
+              {distribution.length ? (
+                <div className="p-4 grid gap-2.5 text-sm">
+                  {distribution.map((row) => (
                     <Link
-                      key={to}
-                      to={to}
-                      className="flex gap-3 items-center p-2.5 rounded-xl hover:bg-surface text-sm font-medium"
+                      key={row.city}
+                      to={withFilters('/live-map', filters, { city: row.city })}
+                      className="block rounded-xl border border-line bg-surface p-3 hover:border-blue-400 transition"
                     >
-                      <span className="rounded-lg p-2 bg-soft text-link">
-                        <Icon size={18} />
-                      </span>
-                      {title}
-                      <ChevronRight className="ml-auto text-muted" size={16} />
+                      <div className="flex items-center justify-between gap-2 font-semibold">
+                        <span>{row.city}</span>
+                        <span>{row.reports.toLocaleString('en-IN')} reports</span>
+                      </div>
+                      <p className="text-xs text-muted mt-1">
+                        {row.defects} unique defects · {row.openComplaints} open · {row.approvedRepairs} verified repairs · {row.confirmedRecurrences} recurrences
+                      </p>
                     </Link>
                   ))}
-              </div>
+                </div>
+              ) : (
+                <Empty
+                  icon={<MapPinned size={30} />}
+                  title="No city records match"
+                  description="Adjust filters or report road damage to populate city totals."
+                />
+              )}
             </section>
+
+            <section className="panel p-4 sm:p-5 flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 className="text-base font-semibold tracking-tight">Recurrence trends</h3>
+                <span className="text-xs text-muted">
+                  Persisted monthly observations, recurrences & verified repairs (IST)
+                </span>
+              </div>
+              {trends.length ? (
+                <Suspense fallback={<Loading />}>
+                  <RecurrenceTrendsChart data={trends} />
+                </Suspense>
+              ) : (
+                <Empty
+                  icon={<ChartNoAxesCombined size={30} />}
+                  title="No trend data yet"
+                  description="Monthly counts will appear as reports and repairs are persisted."
+                />
+              )}
+            </section>
+
             <section className="panel">
               <div className="panel-head">
                 <h3>Report status</h3>
@@ -188,27 +321,97 @@ export default function Dashboard() {
                 />
               )}
             </section>
-            <section className="panel overflow-hidden flex flex-col">
-              <div className="h-32 overflow-hidden bg-white">
-                <img alt="" className="size-full object-cover object-center" src="/city.webp" />
-              </div>
-              <div className="p-5">
-                <h3 className="font-semibold tracking-tight">Explore the road network</h3>
-                <p className="text-sm text-muted my-2">
-                  Browse the map and find tracked locations.
-                </p>
+
+            <section className="panel flex flex-col">
+              <div className="panel-head border-b border-line">
+                <h3>Recent reports</h3>
                 <Link
-                  className="inline-flex gap-1 items-center text-link text-sm font-semibold"
-                  to="/live-map"
+                  to={withFilters('/my-reports', filters)}
+                  className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                 >
-                  Open map
-                  <ArrowUpRight size={16} />
+                  {workTitle(user?.role)}
+                  <ArrowUpRight size={15} />
                 </Link>
               </div>
+              {data.recent.length ? (
+                <ul>
+                  {data.recent.map((row) => (
+                    <li key={row.id} className="border-b border-line last:border-0">
+                      <Link
+                        to={row.siteId ? '/road-history?site=' + row.siteId : '/road-history'}
+                        className="px-5 py-3.5 flex flex-wrap justify-between gap-3 items-center text-sm hover:bg-soft/60 transition"
+                      >
+                        <div>
+                          <b>{row.site.road}</b> · {row.site.city}
+                          <p className="text-muted mt-1 text-xs">
+                            {indianDate.format(new Date(row.observedAt))}
+                            {row.origin === 'seeded' ? ' · Demo seed' : ''}
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold text-link">{row.status}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Empty
+                  icon={<Scene index={0} />}
+                  title="No damage reports yet"
+                  description="Reports from citizens will appear here."
+                />
+              )}
+            </section>
+
+            <section className="panel flex flex-col">
+              <div className="panel-head border-b border-line">
+                <h3 className="flex items-center gap-2">
+                  <Activity size={17} className="text-link" />
+                  Recent activity
+                </h3>
+              </div>
+              {activity.length ? (
+                <ul className="divide-y divide-line">
+                  {activity.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        to={'/road-history?site=' + item.siteId}
+                        className="block px-5 py-3 text-sm hover:bg-soft/60 transition"
+                      >
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="font-medium">{item.title}</span>
+                          <span className="text-xs text-muted">{item.role}</span>
+                        </div>
+                        <p className="text-xs text-muted mt-1">
+                          {item.road}, {item.city} · {dateTime(item.time)}
+                          {item.origin === 'seeded' ? ' · Demo seed' : ''}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="px-4 pb-4 pt-2">
+                  {quick
+                    .filter((link) => links.some((p) => p.path === link.to))
+                    .map(({ icon: Icon, title, to }) => (
+                      <Link
+                        key={to}
+                        to={to}
+                        className="flex gap-3 items-center p-2.5 rounded-xl hover:bg-surface text-sm font-medium"
+                      >
+                        <span className="rounded-lg p-2 bg-soft text-link">
+                          <Icon size={18} />
+                        </span>
+                        {title}
+                        <ChevronRight className="ml-auto text-muted" size={16} />
+                      </Link>
+                    ))}
+                </div>
+              )}
             </section>
           </div>
         </>
       )}
-    </>
+    </div>
   )
 }

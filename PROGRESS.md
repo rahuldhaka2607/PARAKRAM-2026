@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 3 implementation complete. Permanent road identity, intelligent duplicate detection, repair history timeline, recurrence engine, inspection priority bands, and recurrence alerts are verified. Awaiting user's Phase 4 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 4 implementation complete. Interactive Live Road Map (severity markers, clustering, GPS, draggable pin, 5 visualization modes, shared filters, full-screen, offline fallback) and database-driven Dashboard (KPIs, median durability + sample size, city distribution, recurrence trends, priority queue, clickable filtered links, and React Query invalidation) are verified. Awaiting user's Phase 5 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -40,12 +40,15 @@
 - [x] Implement the repair-cycle recurrence engine (`apps/api/src/recurrence.ts`), inspector observation triage (`POST /api/reports/:id/review`), configurable priority bands (`0–30`, `31–90`, `91–180`, `>180` days), inspector priority queue ordering, and the reusable `RecurrenceAlert` component.
 - [x] Test first-time complaints, duplicate handling, distinct nearby damage, same-day recurrence, delayed inspection, multiple repair cycles, concurrent reviews, repairs without recurrence, and the Indiranagar 18-day worked example in automated Node + PostgreSQL and Playwright E2E suites.
 
+### Phase 4 · Map and dashboard
+
+- [x] Apply non-destructive PostgreSQL migration [20261222010000_phase4_severity](apps/api/prisma/migrations/20261222010000_phase4_severity/migration.sql) adding the `Severity` enum (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) on `Defect` and `Report`.
+- [x] Create shared backend filtering, site telemetry, road health scoring, and dashboard aggregation (`apps/api/src/analytics.ts`), ensuring staff-only contractor filtering (`MUNICIPAL_OFFICER`, `INSPECTOR`, `ADMINISTRATOR`) and synchronized query keys across `/dashboard`, `/live-map`, `/my-reports`, and `/road-history`.
+- [x] Upgrade `MapPage.tsx` with interactive severity markers, zoom-aware marker clustering, GPS location + accuracy ring (with graceful denial fallback), draggable coordinate picker linked to `Report.tsx`, shared `FilterBar` (search, city, category, severity, status, recurrence, dates, staff contractor), 5 data-driven visualization modes, dynamic legend, full-screen toggle, and offline tile fallback with accessible site list.
+- [x] Upgrade `Dashboard.tsx` and `StatusChart.tsx` with clickable KPIs (total reported defects, open complaints, awaiting verification, verified repairs, confirmed recurring defects, median observed durability + sample size, pending inspections), priority inspection queue, location-wise distribution, monthly IST recurrence trends, recent activity, and automatic React Query cache invalidation after writes.
+- [x] Reconcile counts, median durability sample size, empty filters, denied GPS, failed tiles, and write/reload persistence in `apps/api/test/dashboard-map.test.ts` and `tests/e2e/phase-four.spec.ts`.
+
 ## Pending
-
-### Phase 4 · Map and dashboard (Awaiting Phase 4 prompt)
-
-- [ ] Extend the map, site list and dashboard with shared filters, timeline navigation and invalidation after writes.
-- [ ] Reconcile counts and median sample size against persisted events. Test empty results, failed tiles, denied GPS and refresh after writes.
 
 ### Phase 5 · Image evidence (Awaiting Phase 5 prompt)
 
@@ -102,6 +105,10 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 3 | `npm run test:e2e` | Passed **10/10** Chromium tests (`1.1m`) out of the box on Windows (`playwright.config.ts` now falls back to Windows Chrome/Edge when Playwright's browser cache is absent) across `auth.spec.ts`, `phase-one.spec.ts`, and `phase-three.spec.ts` (Vision offline). |
 | Phase 3 | `npm test` (Vision Python check) | `scripts/vision-tests.mjs` remains blocked on host Python 3.15.1 (`ModuleNotFoundError: No module named 'fastapi'`), unchanged from transfer audit; Phase 5 will resolve Python 3.12 / Vision integration. |
 | Phase 3 | `npm run dev:demo` live endpoints | Verified live `GET /api/sites`, `GET /api/sites/nearby`, and `GET /api/sites/:id/history` returning permanent road identity summary and timeline events on `http://localhost:3000/`. |
+| Phase 4 | Non-destructive migration & `npm run build` | Applied `20261222010000_phase4_severity` cleanly on `.local/pg17` preserving existing seeded data; `npm run build` passed across Prisma client generation, `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web`. |
+| Phase 4 | `npm run test -w @roadwatch/api` | Passed **8/8** tests (`20.1s`) across `auth.test.ts`, `foundation.test.ts`, `recurrence.test.ts`, and `dashboard-map.test.ts` on isolated `embedded-postgres` 17 instances (reconciled counts, 15-day median over 2 samples, empty filter behavior, unavailable health when history absent, and staff-only contractor filter privacy). |
+| Phase 4 | `npm run test:e2e` | Passed **12/12** Chromium tests (`1.3m`) across `auth.spec.ts`, `phase-one.spec.ts`, `phase-three.spec.ts`, and `phase-four.spec.ts` (clickable KPIs, city distribution, recurrence trends, cache invalidation across reload, 5 map visualization modes, clustering, draggable pin, denied GPS, tile failure fallback, full-screen, contractor filter scoping, and `360px`/`390px`/`1440px` layouts; Vision offline). |
+| Phase 4 | `npm run dev:demo` live endpoints | Verified live `GET /api/dashboard` and `GET /api/sites` returning reconciled counts, distribution, trends, priority queue, and road health scores on `http://localhost:3000/`. |
 
 ## Known issues and risks
 

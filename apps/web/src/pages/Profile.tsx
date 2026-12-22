@@ -9,7 +9,10 @@ export function Profile({ user }: { user: User }) {
   const edit = useMutation({
     mutationFn: (form: FormData) =>
       api<{ user: User }>('/auth/profile', 'PATCH', Object.fromEntries(form)),
-    onSuccess: (r) => cache.setQueryData(['session'], r.user),
+    onSuccess: (r) => {
+      cache.setQueryData(['session'], r.user)
+      void cache.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'session' })
+    },
   })
   return (
     <form

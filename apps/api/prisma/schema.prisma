@@ -50,6 +50,13 @@ enum RecurrenceStatus {
   REJECTED
 }
 
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 enum ClaimStatus {
   SUBMITTED
   APPROVED
@@ -151,6 +158,7 @@ model Defect {
   contractorId  String?        @db.Uuid
   contractor    Contractor?    @relation(fields: [contractorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
   category      String
+  severity      Severity       @default(MEDIUM)
   status        WorkStatus     @default(OPEN)
   createdAt     DateTime       @default(now()) @db.Timestamptz
   updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
@@ -164,6 +172,7 @@ model Defect {
   @@unique([id, siteId, dataset])
   @@index([siteId, createdAt])
   @@index([dataset, officerId, status])
+  @@index([dataset, severity])
   @@index([contractorId])
 }
 
@@ -181,6 +190,7 @@ model Report {
   observedAt         DateTime         @db.Timestamptz
   description        String
   photoKey           String
+  severity           Severity?
   gpsAccuracy        Float?
   direction          String?          @db.VarChar(80)
   status             ReportStatus     @default(PENDING)

@@ -146,12 +146,14 @@ async function seed(db: PrismaClient, password: string, dir: string) {
         const status = (
           ['OPEN', 'ASSIGNED', 'AWAITING_REVIEW', 'REPAIRED', 'REWORK', 'REPAIRED'] as const
         )[i]
+        const severity = (['HIGH', 'MEDIUM', 'HIGH', 'CRITICAL', 'MEDIUM', 'LOW'] as const)[i]
         await tx.defect.create({
           data: {
             id: defectId,
             ...demo,
             siteId,
             category,
+            severity,
             status,
             officerId: officer.id,
             contractorId: i ? contractorId : null,
