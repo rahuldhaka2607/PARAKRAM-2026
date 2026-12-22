@@ -1,0 +1,107 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@custom-variant dark (&:where(.dark,.dark *));
+@theme inline {
+  --color-primary: #2563eb;
+  --color-sidebar: #0f172a;
+  --color-success: #16a34a;
+  --color-warning: #f59e0b;
+  --color-critical: #dc2626;
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-surface: var(--surface);
+  --color-link: var(--link);
+}
+:root {
+  --surface: #f8fafc;
+  --ink: #0f172a;
+  --muted: #536278;
+  --card: white;
+  --line: #dfe5ee;
+  --soft: #eef4ff;
+  --link: #1d58da;
+  --shadow: 0 2px 5px #0c224305, 0 6px 24px #0c224306;
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+  --surface: #0a1221;
+  --ink: #f1f5f9;
+  --muted: #a8b8cd;
+  --card: #151f33;
+  --line: #2a3952;
+  --soft: #21314d;
+  --link: #88b6ff;
+}
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+a,
+button {
+  touch-action: manipulation;
+}
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 3px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-size: 23px;
+  line-height: 1.15;
+  font-weight: 770;
+  letter-spacing: -1.05px;
+  white-space: nowrap;
+}
+.brand strong {
+  color: var(--link);
+  font-weight: inherit;
+}
+.brand-inverse {
+  color: white;
+}
+.brand-inverse strong {
+  color: #70a6ff;
+}
+.scene {
+  width: 88px;
+  aspect-ratio: 1;
+  background: url(/lifecycle.webp) no-repeat;
+  background-size: 200% 200%;
+  mix-blend-mode: multiply;
+}
+.dark .scene {
+  mix-blend-mode: normal;
+  border-radius: 15px;
+  border: 5px solid white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

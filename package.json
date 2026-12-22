@@ -1,0 +1,32 @@
+{
+  "name": "roadwatch-ai",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24.5"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "generate": "node scripts/generate.mjs",
+    "build": "npm run generate && npm run build -w @roadwatch/contracts && npm run build -w @roadwatch/api && npm run build -w @roadwatch/web",
+    "test": "npm run test -w @roadwatch/api && node scripts/vision-tests.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@prisma/driver-adapter-utils": "7.8.0",
+    "@prisma/schema-engine-wasm": "7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a",
+    "@types/node": "^24.10.0",
+    "dotenv": "^17.2.3",
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "^8.16.3",
+    "prettier": "^3.7.4",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
+  }
+}

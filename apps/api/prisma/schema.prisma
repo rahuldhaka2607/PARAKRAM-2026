@@ -1,0 +1,74 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Dataset {
+  live
+  demo
+}
+
+enum Origin {
+  seeded
+  submitted
+}
+
+enum ReportStatus {
+  PENDING
+  CONFIRMED
+  DUPLICATE
+  REJECTED
+}
+
+model Site {
+  id        String   @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  origin    Origin
+  city      String
+  road      String
+  landmark  String?
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now()) @db.Timestamptz
+  reports   Report[]
+  repairs   Repair[]
+
+  @@unique([id, dataset])
+  @@index([dataset, city, latitude, longitude])
+}
+
+model Report {
+  id          String       @id @default(uuid()) @db.Uuid
+  dataset     Dataset
+  origin      Origin
+  siteId      String       @db.Uuid
+  site        Site         @relation(fields: [siteId, dataset], references: [id, dataset])
+  observedAt  DateTime     @db.Timestamptz
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  description String
+  photoKey    String
+  status      ReportStatus @default(PENDING)
+
+  @@index([siteId, observedAt])
+  @@index([dataset, status])
+}
+
+model Repair {
+  id          String   @id @default(uuid()) @db.Uuid
+  dataset     Dataset
+  origin      Origin
+  siteId      String   @db.Uuid
+  site        Site     @relation(fields: [siteId, dataset], references: [id, dataset])
+  completedAt DateTime @db.Timestamptz
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  notes       String
+  photoKey    String?
+
+  @@index([siteId, completedAt])
+}
