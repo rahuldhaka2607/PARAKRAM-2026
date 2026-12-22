@@ -23,9 +23,9 @@ Build a road infrastructure accountability and repair durability platform for In
 | Area | Stack |
 | --- | --- |
 | Web | React with Vite, TypeScript, Tailwind CSS, shadcn/ui, Lucide React, Framer Motion, React Router, TanStack Query, Recharts, Leaflet with OpenStreetMap |
-| API | Node.js, Express.js, TypeScript, PostgreSQL, Prisma ORM, JWT authentication, bcrypt, Zod validation |
-| Image analysis | Python, FastAPI and OpenCV. A pretrained pothole detector is optional. |
-| Images | Local persistent file storage in development. Cloudinary is optional for production. |
+| API | Node.js, Express.js, TypeScript, PostgreSQL, Prisma ORM, JWT authentication, bcrypt, Zod validation, pdfkit, qrcode |
+| Image analysis | Python, FastAPI and OpenCV. A pretrained pothole detector is optional (`VISION_MODEL_PATH`). |
+| Images | Local persistent file storage in development (`UPLOAD_DIR`). Cloud object storage is optional for production. |
 
 ## Product and data requirements
 

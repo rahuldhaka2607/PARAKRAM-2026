@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 9 implementation complete. Polished civic SaaS/GIS frontend design and UX upgrade across `/` (interactive 4-step lifecycle tabpanel, Digital Road Passport overview, interactive 18-day recurrence rule showcase, 6 cohesive feature cards, `#0F172A` civic footer, and mobile `360px`/`390px` hero CTA wrap fix), `/dashboard` (`4` primary KPI cards + `3` secondary operational metrics strip, embedded `DashboardMap` Leaflet panel with mode switcher & offline fallback, `Recurrence alerts`, `Priority inspection queue`, balanced 2-column charts, and `FilterBar` balanced flex-wrap alignment), `/road-history` (5-stage color-coded vertical lifecycle timeline distinguishing Original damage, Repair completion, Verification, New damage, and Confirmed recurrence, integrated `PhotoCompare` / cycle comparison stage, balanced 2-column layout), and micro-interactions (accessible `<ToastProvider>`, structured skeleton loading `DashboardSkeleton`/`HistorySkeleton`/`ListSkeleton`, smooth reduced-motion-respecting transitions across `Shell`, `Dialog`, `Menu`, and Recharts `StatusChart`, `.workspace > aside` fix, and `.tag`/`.recharts-responsive-container` overflow guards). Verified across `1920x1080`, `1440x900`, `1366x768`, `768x1024`, `390x844`, and `360x800` in Light & Dark themes. Stopping after Phase 9 per instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phases 0–10 Complete (Integration QA Review & Release Handover Ready for GPT Codex). Added missing regression tests in [phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) (granted GPS, invalid/missing photo validation, inspector repair rejection/rework resubmission, admin officer assignment, Hindi + Dark reload persistence), verified live server shutdown/restart database persistence (`npm run dev:demo` Cycles 1–2), updated `.env.example`, `README.md`, `AGENTS.md`, `HANDOFF.md`, and created [FINAL_HANDOVER.md](FINAL_HANDOVER.md). See [local setup](README.md) for commands, [FINAL_HANDOVER.md](FINAL_HANDOVER.md), [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -96,15 +96,20 @@
 - [x] Elevate Road History (`History.tsx`) with balanced two-column cadence, 5-stage color-coded lifecycle timeline (`Original damage`, `Repair completion`, `Verification`, `New damage`, `Confirmed recurrence`), and an embedded `Evidence comparison & repair verification state` panel rendering `PhotoCompare` when authorized case images are available or a transparent 3-stage cycle ledger with PII notice.
 - [x] Implement micro-interactions and responsive polish across `Toast.tsx` (`ToastProvider` / `useToast` wired to link copies, notifications, profile saves, and guided demo updates), `Common.tsx` (`DashboardSkeleton`, `HistorySkeleton`, `ListSkeleton`), `Shell.tsx` (Framer Motion route transition wrapped in `MotionConfig reducedMotion="user"`), `dialog.tsx` / `menu.tsx` animations, `StatusChart.tsx` reduced-motion bar entry guards, and `.recharts-responsive-container` overflow clipping across `1920x1080`, `1440x900`, `1366x768`, `768x1024`, `390x844`, and `360x800` Light/Dark modes ([phase-nine.spec.ts](tests/e2e/phase-nine.spec.ts)).
 
+### Phase 10 · Complete integration QA audit & handover back to GPT Codex
+
+- [x] Perform end-to-end integration review covering Authentication, Citizen, Municipal Officer, Inspector, Administrator, Core Intelligence engines, failure fallbacks (missing photos, invalid inputs, Vision offline, OSM tiles offline, GPS denial), Hindi/English switching, Light/Dark themes, browser refreshes, and live server restarts.
+- [x] Add [tests/e2e/phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) verifying granted GPS coordinates, missing/invalid form blocking, inspector `REJECT` rework flow + officer resubmission, admin officer reassignment, and simultaneous Hindi + Dark mode reload persistence.
+- [x] Verify full build (`npm run build`), integration & Vision unit suites (`npm test`: **15/15** Node/PostgreSQL + **8/8** Python Vision), full Playwright suite (`npm run test:e2e`: **18/18**), live `npm run dev:demo` shutdown/restart persistence, updated [README.md](README.md), [AGENTS.md](AGENTS.md), [PROGRESS.md](PROGRESS.md), [HANDOFF.md](HANDOFF.md), [.env.example](.env.example), and authored [FINAL_HANDOVER.md](FINAL_HANDOVER.md).
+
 ### Future rehearsal & later enhancements (Awaiting further instructions)
 
-- [ ] Conduct full dry-run rehearsal without map tiles or vision and verify end-to-end keyboard/offline recovery.
+- [ ] Configure `app.set('trust proxy', 1)` for production reverse-proxy rate limiting and attach cloud object storage / optional ONNX detector weights before public launch.
 
-### Phases 10–12 · Extended platform roadmap (Awaiting user instructions)
+### Phases 11–12 · Extended platform roadmap (Awaiting GPT Codex refinement / user instructions)
 
-- [ ] **Phase 10:** Pending user's Phase 10 prompt.
-- [ ] **Phase 11:** Pending user's Phase 11 prompt.
-- [ ] **Phase 12:** Pending user's Phase 12 prompt.
+- [ ] **Phase 11:** Pending user prompt after GPT Codex refinement.
+- [ ] **Phase 12:** Pending user prompt after GPT Codex refinement.
 
 ### Later analytics
 
@@ -164,6 +169,9 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 9 | Multi-viewport Visual Audit & Screenshot Review | Audited baseline & final screenshots across **17 routes × 6 viewports (`1920x1080`, `1440x900`, `1366x768`, `768x1024`, `390x844`, `360x800`) × 2 themes (`light`/`dark`)** (`204` layout checks: `0` page errors, `0` horizontal overflows, `0` clipped buttons) and visually verified key captures including `360px`/`390px` phone layouts, dark mode surfaces, interactive lifecycle, dashboard map/KPIs, and 5-stage history timeline. |
 | Phase 9 | `npm run build` & `npm test` | Passed `npm run build` cleanly across Prisma Client (`7.8.0`), `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web` (`vite build` in `27.01s`); `npm test` passed **15/15** Node/PostgreSQL tests (`124.9s`) and **8/8** Python Vision tests (`2.015s`). |
 | Phase 9 | `npm run test:e2e` | Passed **17/17** Playwright Chromium E2E tests (`5.7m`) with live FastAPI OpenCV on port `8200` (including `phase-nine.spec.ts` verifying Landing interactive lifecycle/Recurrence toggle, Dashboard map/KPIs/alerts, History 5-stage color legend & comparison panel + Toast feedback, and Light/Dark 6-viewport overflow safety). |
+| Phase 10 | `npm run build` & `npm test` | Passed `npm run build` cleanly (`23.60s` Vite build, Prisma Client `7.8.0`); `npm test` passed **15/15** Node/PostgreSQL integration/unit tests (`145.9s`, zero skips) and **8/8** Python Vision tests (`1.497s`). |
+| Phase 10 | `npm run test:e2e` | Passed **18/18** Playwright Chromium E2E specs (`5.7m`) covering Auth & Phases 1–10 including new [phase-ten.spec.ts](tests/e2e/phase-ten.spec.ts) (`26.0s`, granted GPS, invalid/missing photo validation, `REJECT` rework resubmission, admin officer assignment, Hindi+Dark reload persistence). |
+| Phase 10 | Live `npm run dev:demo` restart persistence | Verified identical database counts (`reports=6`, `totalDefects=6`, `verified=2`, `totalRoads=6`, `exp=390000`, `/api/track` `6` items, public PDF `8928` bytes, `/api/demo/story` `7` steps, `/api/health` all `true`) across full shutdown and restart. |
 
 ## Known issues and risks
 

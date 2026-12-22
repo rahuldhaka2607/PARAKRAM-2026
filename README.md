@@ -2,7 +2,7 @@
 
 ## RoadWatch AI
 
-**Every Repair Has a History.** Follow complaints, evidence, inspections, warranties and repairs at a persistent road location. Public visitors can use the [dashboard](http://localhost:3000/dashboard), [map](http://localhost:3000/live-map), [road history](http://localhost:3000/road-history), public [report tracking](http://localhost:3000/track), shareable Digital Road Passports (`/roads/:id` with QR codes & redacted PDF downloads), and bilingual English / हिन्दी UI switching. Authenticated roles manage role-specific work queues, categorized [notification centres](http://localhost:3000/notifications), follow-up inspection schedules (`/inspections`), and the unified Accountability Dashboard (`/accountability`). In `demo` mode, `/demo` provides a repeatable 7-step 18-day recurrence showcase without altering submitted records. See [PROGRESS.md](PROGRESS.md) for the current scope.
+**Every Repair Has a History.** Follow complaints, evidence, inspections, warranties and repairs at a persistent road location. Public visitors can use the [dashboard](http://localhost:3000/dashboard), [map](http://localhost:3000/live-map), [road history](http://localhost:3000/road-history), public [report tracking](http://localhost:3000/track), shareable Digital Road Passports (`/roads/:id` with QR codes & redacted PDF downloads), and bilingual English / हिन्दी UI switching. Authenticated roles manage role-specific work queues, categorized [notification centres](http://localhost:3000/notifications), follow-up inspection schedules (`/inspections`), and the unified Accountability Dashboard (`/accountability`). In `demo` mode, `/demo` provides a repeatable 7-step 18-day recurrence showcase without altering submitted records. See [PROGRESS.md](PROGRESS.md) and [FINAL_HANDOVER.md](FINAL_HANDOVER.md) for the complete architecture, API inventory, and QA release verification.
 
 ### Start locally
 
@@ -72,4 +72,4 @@ The development launcher, seed and administrator bootstrap refuse production mod
 
 Browser tests use `CHROMIUM_PATH`, then system Chromium at `/usr/bin/chromium`, then Playwright's Chromium. If needed, run `npx playwright install chromium`. The Prisma migration runner uses a version-matched WebAssembly engine. Node may print an experimental import notice. Upgrade the Prisma packages and schema engine together.
 
-See the [architecture](docs/ARCHITECTURE.md) and [hackathon schedule](docs/IMPLEMENTATION_PLAN.md).
+See the [architecture](docs/ARCHITECTURE.md), [engineering handover](FINAL_HANDOVER.md), and [hackathon schedule](docs/IMPLEMENTATION_PLAN.md).
