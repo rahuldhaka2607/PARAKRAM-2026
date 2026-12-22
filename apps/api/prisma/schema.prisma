@@ -57,6 +57,17 @@ enum Severity {
   CRITICAL
 }
 
+enum NotificationCategory {
+  COMPLAINT_UPDATE
+  ASSIGNMENT_CHANGE
+  REPAIR_COMPLETION
+  INSPECTION_RESULT
+  RECURRENCE_ALERT
+  FOLLOW_UP_REMINDER
+  WARRANTY_REVIEW
+  SYSTEM
+}
+
 enum ClaimStatus {
   SUBMITTED
   APPROVED
@@ -409,17 +420,20 @@ model Image {
 }
 
 model Notification {
-  id        String    @id @default(uuid()) @db.Uuid
+  id        String               @id @default(uuid()) @db.Uuid
   dataset   Dataset
-  userId    String    @db.Uuid
-  user      User      @relation(fields: [userId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  defectId  String?   @db.Uuid
-  defect    Defect?   @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  userId    String               @db.Uuid
+  user      User                 @relation(fields: [userId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  defectId  String?              @db.Uuid
+  defect    Defect?              @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  category  NotificationCategory @default(COMPLAINT_UPDATE)
+  actionUrl String?              @db.VarChar(200)
   message   String
-  createdAt DateTime  @default(now()) @db.Timestamptz
-  readAt    DateTime? @db.Timestamptz
+  createdAt DateTime             @default(now()) @db.Timestamptz
+  readAt    DateTime?            @db.Timestamptz
 
   @@index([userId, readAt, createdAt])
+  @@index([userId, category, readAt])
   @@index([defectId])
 }
 

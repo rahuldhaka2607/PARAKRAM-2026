@@ -48,12 +48,35 @@ export function Password({ register }: { register: boolean }) {
   )
 }
 export function ErrorText({ error }: { error?: Error | null | string }) {
-  return error ? (
+  const raw = error ? (typeof error === 'string' ? error : error.message) : ''
+  const isHi = typeof document !== 'undefined' && document.documentElement.lang === 'hi'
+  const text = raw
+    ? isHi
+      ? raw === 'Passwords do not match.'
+        ? 'पासवर्ड मेल नहीं खाते।'
+        : raw === 'Use 10 or more characters and up to 72 bytes.'
+          ? 'कम से कम 10 अक्षर और अधिकतम 72 बाइट्स का उपयोग करें।'
+          : raw === 'Incorrect email or password, or account unavailable.'
+            ? 'गलत ईमेल या पासवर्ड, या खाता उपलब्ध नहीं है।'
+            : raw === 'This email is already registered. Try logging in.'
+              ? 'यह ईमेल पहले से पंजीकृत है। कृपया लॉग इन करें।'
+              : raw === 'Can’t reach RoadWatch. Check your connection and retry.'
+                ? 'RoadWatch सर्वर से संपर्क नहीं हो पा रहा है। कनेक्शन जांचें।'
+                : raw === 'RoadWatch is temporarily unavailable.'
+                  ? 'RoadWatch अस्थायी रूप से अनुपलब्ध है।'
+                  : raw === 'Select a future date and time in IST.'
+                    ? 'IST में भविष्य की तिथि और समय चुनें।'
+                    : raw === 'You have already supported this report.'
+                      ? 'आप पहले ही इस रिपोर्ट का समर्थन कर चुके हैं।'
+                      : raw
+      : raw
+    : ''
+  return text ? (
     <p
       className="text-sm font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 rounded-lg p-3"
       role="alert"
     >
-      {typeof error === 'string' ? error : error.message}
+      {text}
     </p>
   ) : null
 }

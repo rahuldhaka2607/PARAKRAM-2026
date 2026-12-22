@@ -1,11 +1,13 @@
 import { useQueryClient, useMutation } from '@tanstack/react-query'
-import { type User, roleNames } from '@roadwatch/contracts'
+import { type User } from '@roadwatch/contracts'
 import { api, useLogout } from '@/lib/session'
+import { useI18n } from '@/lib/i18n'
 import { Field, ErrorText, Submit } from '@/components/Forms'
 import { Button } from '@/components/ui/button'
 export function Profile({ user }: { user: User }) {
   const cache = useQueryClient()
   const logout = useLogout()
+  const { t, lang, roleLabel } = useI18n()
   const edit = useMutation({
     mutationFn: (form: FormData) =>
       api<{ user: User }>('/auth/profile', 'PATCH', Object.fromEntries(form)),
@@ -31,16 +33,16 @@ export function Profile({ user }: { user: User }) {
           <h3 className="font-semibold">{user.name}</h3>
           <p className="text-sm text-muted mt-1">{user.email}</p>
         </div>
-        <span className="tag sm:ml-auto">{roleNames[user.role]}</span>
+        <span className="tag sm:ml-auto">{roleLabel(user.role)}</span>
       </div>
       <div className="form-grid">
-        <Field label="Full name">
+        <Field label={t('full_name')}>
           <input required name="name" minLength={2} maxLength={100} defaultValue={user.name} />
         </Field>
-        <Field label="City">
+        <Field label={t('city')}>
           <input
             name="city"
-            placeholder="Your city"
+            placeholder={lang === 'hi' ? 'आपका शहर' : 'Your city'}
             maxLength={100}
             defaultValue={user.city ?? ''}
           />
@@ -49,18 +51,18 @@ export function Profile({ user }: { user: User }) {
       <ErrorText error={edit.error || logout.error} />
       {edit.isSuccess && (
         <p role="status" className="text-sm text-link">
-          Profile saved.
+          {lang === 'hi' ? 'प्रोफ़ाइल सहेजी गई।' : 'Profile saved.'}
         </p>
       )}
       <div className="flex gap-3 flex-wrap">
-        <Submit busy={edit.isPending}>Save changes</Submit>
+        <Submit busy={edit.isPending}>{lang === 'hi' ? 'परिवर्तन सहेजें' : 'Save changes'}</Submit>
         <Button
           type="button"
           variant="outline"
           disabled={logout.isPending}
           onClick={() => logout.mutate()}
         >
-          Log out
+          {t('logout')}
         </Button>
       </div>
     </form>

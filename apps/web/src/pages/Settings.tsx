@@ -1,20 +1,26 @@
 import { useSession } from '@/lib/session'
 import { Profile } from './Profile'
 import { useTheme } from '@/lib/theme'
+import { useI18n } from '@/lib/i18n'
 import { useHealth } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
-import { Check, Moon, Sun, UserRound } from 'lucide-react'
+import { Check, Languages, Moon, Sun, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Heading } from '@/components/Common'
 export default function Settings() {
   const { data: user } = useSession()
   const { dark, toggle } = useTheme()
+  const { lang, setLang, t } = useI18n()
   const { data, isPending, refetch, isFetching } = useHealth()
   return (
     <>
       <Heading
-        title="Profile & Settings"
-        description="Manage your display preferences and check service availability."
+        title={t('nav_settings')}
+        description={
+          lang === 'hi'
+            ? 'अपनी भाषा, दिखावट और सेवा उपलब्धता प्रबंधित करें।'
+            : 'Manage your display preferences and check service availability.'
+        }
       />
       <div className="grid gap-5 max-w-3xl">
         {user ? (
@@ -25,19 +31,41 @@ export default function Settings() {
               <UserRound />
             </span>
             <div>
-              <h3 className="font-semibold">Guest profile</h3>
-              <p className="text-muted text-sm mt-1 mb-3">
-                Log in to edit your personal details and track complaints.
-              </p>
+              <h3 className="font-semibold">{t('guest_profile')}</h3>
+              <p className="text-muted text-sm mt-1 mb-3">{t('guest_profile_desc')}</p>
               <Link to="/login" className="text-link font-semibold text-sm">
-                View sign-in options
+                {t('view_signin')}
               </Link>
             </div>
           </div>
         )}
         <section className="panel p-6">
-          <h3 className="font-semibold">Appearance</h3>
-          <p className="text-muted text-sm mt-1 mb-4">Your choice is saved on this browser.</p>
+          <h3 className="font-semibold flex items-center gap-2">
+            <Languages size={17} className="text-link" />
+            {t('language_heading')}
+          </h3>
+          <p className="text-muted text-sm mt-1 mb-4">{t('language_desc')}</p>
+          <div className="flex flex-wrap gap-3">
+            {[
+              { code: 'en' as const, label: 'English' },
+              { code: 'hi' as const, label: 'हिन्दी (Hindi)' },
+            ].map((opt) => (
+              <Button
+                key={opt.code}
+                type="button"
+                aria-pressed={lang === opt.code}
+                variant={lang === opt.code ? 'default' : 'outline'}
+                onClick={() => setLang(opt.code)}
+              >
+                {opt.label}
+                {lang === opt.code && <Check />}
+              </Button>
+            ))}
+          </div>
+        </section>
+        <section className="panel p-6">
+          <h3 className="font-semibold">{t('appearance')}</h3>
+          <p className="text-muted text-sm mt-1 mb-4">{t('appearance_desc')}</p>
           <div className="flex gap-3">
             {[false, true].map((d) => (
               <Button
@@ -49,7 +77,7 @@ export default function Settings() {
                 }}
               >
                 {d ? <Moon /> : <Sun />}
-                {d ? 'Dark' : 'Light'}
+                {d ? t('dark') : t('light')}
                 {d === dark && <Check />}
               </Button>
             ))}
@@ -57,19 +85,23 @@ export default function Settings() {
         </section>
         <section className="panel p-6">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold">Service status</h3>
+            <h3 className="font-semibold">{t('service_status')}</h3>
             <Button variant="ghost" size="sm" disabled={isFetching} onClick={() => void refetch()}>
-              {isFetching ? 'Checking…' : 'Refresh'}
+              {isFetching ? t('checking') : t('refresh')}
             </Button>
           </div>
           {(['database', 'storage', 'vision'] as const).map((key, i) => (
             <div className="flex gap-3 justify-between text-sm mt-4" key={key}>
-              <span>{['Road database', 'Image storage', 'Vision service'][i]}</span>
+              <span>
+                {lang === 'hi'
+                  ? ['सड़क डेटाबेस', 'इमेज स्टोरेज', 'विज़न सेवा'][i]
+                  : ['Road database', 'Image storage', 'Vision service'][i]}
+              </span>
               <span className="flex items-center gap-2">
                 <span
                   className={'size-2 rounded-full ' + (data?.[key] ? 'bg-success' : 'bg-warning')}
                 />
-                {isPending ? 'Checking…' : data?.[key] ? 'Available' : 'Unavailable'}
+                {isPending ? t('checking') : data?.[key] ? t('available') : t('unavailable')}
               </span>
             </div>
           ))}

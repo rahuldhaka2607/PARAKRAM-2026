@@ -128,8 +128,31 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     await tx.activityLog.create({
       data: { actorId, defectId, action, dataset, details, targetId },
     })
+    const category =
+      action === 'ASSIGN_OFFICER' || action === 'ASSIGN_CONTRACTOR'
+        ? 'ASSIGNMENT_CHANGE'
+        : action === 'CLAIM' || action === 'REPAIR_STARTED' || action.startsWith('INSPECTOR_') || action.startsWith('CITIZEN_')
+          ? 'REPAIR_COMPLETION'
+          : action === 'SCHEDULE'
+            ? 'FOLLOW_UP_REMINDER'
+            : action === 'INSPECT'
+              ? 'INSPECTION_RESULT'
+              : action === 'POSSIBLE_RECURRENCE' || action === 'CONFIRM_RECURRENCE'
+                ? 'RECURRENCE_ALERT'
+                : 'COMPLAINT_UPDATE'
+    const actionUrl =
+      category === 'RECURRENCE_ALERT'
+        ? '/accountability'
+        : category === 'FOLLOW_UP_REMINDER' || category === 'INSPECTION_RESULT'
+          ? '/inspections'
+          : action === 'CLAIM'
+            ? '/repair-verification'
+            : '/my-reports'
     for (const userId of new Set(recipients))
-      if (userId) await tx.notification.create({ data: { userId, dataset, defectId, message } })
+      if (userId)
+        await tx.notification.create({
+          data: { userId, dataset, defectId, category, actionUrl, message },
+        })
   }
 
   app.get('/api/sites/nearby', async (req, res) => {
@@ -791,20 +814,65 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         })),
       }))
 
+      if (filters.complaintId) {
+        const tok = filters.complaintId.replace(/^rw-case-/i, '').toLowerCase()
+        enriched = enriched.filter((c) =>
+          [c.id, ...c.reports.map((r) => r.id)].some((rid) => {
+            const low = rid.toLowerCase()
+            return low === tok || low.endsWith(tok) || (tok.length >= 6 && low.startsWith(tok))
+          }),
+        )
+      }
+
+      if (filters.roadId) {
+        const tok = filters.roadId.replace(/^rw-(road-)?/i, '').toLowerCase()
+        enriched = enriched.filter((c) => {
+          const low = c.site.id.toLowerCase()
+          return low === tok || low.endsWith(tok) || (tok.length >= 6 && low.startsWith(tok))
+        })
+      }
+
+      if (filters.landmark) {
+        const lm = filters.landmark.toLowerCase()
+        enriched = enriched.filter((c) => (c.site.landmark ?? '').toLowerCase().includes(lm))
+      }
+
+      if (filters.contractorName) {
+        const cn = filters.contractorName.toLowerCase()
+        enriched = enriched.filter((c) =>
+          [c.contractor?.name ?? '', ...c.repairs.map((r) => r.contractor?.name ?? '')]
+            .join(' ')
+            .toLowerCase()
+            .includes(cn),
+        )
+      }
+
+      if (filters.repairStatus) {
+        enriched = enriched.filter((c) => c.repairs.some((r) => r.status === filters.repairStatus))
+      }
+
       if (filters.q) {
         const qLower = filters.q.toLowerCase()
+        const stripped = qLower.replace(/^(rw-case-|rw-road-|rw-)/i, '')
         enriched = enriched.filter((c) =>
           [
+            c.id,
+            `rw-case-${c.id.slice(-8)}`,
+            c.site.id,
+            `rw-${c.site.id.slice(-8)}`,
             c.site.road,
             c.site.city,
             c.site.landmark ?? '',
             c.site.direction ?? '',
             c.category,
-            ...c.reports.map((r) => r.description),
+            c.status,
+            c.contractor?.name ?? '',
+            ...c.reports.map((r) => r.id + ' ' + r.description),
+            ...c.repairs.map((r) => (r.contractRef ?? '') + ' ' + r.status),
           ]
             .join(' ')
             .toLowerCase()
-            .includes(qLower),
+            .includes(qLower) || (stripped.length >= 4 && (c.id.toLowerCase().includes(stripped) || c.site.id.toLowerCase().includes(stripped))),
         )
       }
 
@@ -1084,12 +1152,20 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           let nextDuplicateOfId: string | null = null
           let logAction = 'INSPECTOR_REVIEW'
           let logMessage = 'Observation reviewed on ' + target.site.road
+          let warrantyTriggeredContract: string | null = null
+          let warrantyTriggered = false
 
           if (outcome === 'CONFIRM_RECURRENCE') {
             const approvedRepairs = sortApprovedRepairs(
               await tx.repair.findMany({
                 where: { siteId: target.siteId, dataset, status: 'APPROVED' },
-                select: { id: true, completedAt: true, createdAt: true },
+                select: {
+                  id: true,
+                  completedAt: true,
+                  createdAt: true,
+                  warrantyExpiresAt: true,
+                  contractRef: true,
+                },
               }),
             )
             const applicable = findApplicableRepair(approvedRepairs, target.observedAt)
@@ -1105,6 +1181,13 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             nextLinkedRepairId = applicable.repair.id
             logAction = 'CONFIRM_RECURRENCE'
             logMessage = `Recurring damage confirmed on ${target.site.road} (${interval?.label ?? 'after repair'}, Cycle #${applicable.cycleNumber})`
+            if (
+              applicable.repair.warrantyExpiresAt &&
+              target.observedAt.getTime() <= applicable.repair.warrantyExpiresAt.getTime()
+            ) {
+              warrantyTriggered = true
+              warrantyTriggeredContract = applicable.repair.contractRef ?? null
+            }
           } else if (outcome === 'CONFIRM_DAMAGE') {
             nextStatus = 'CONFIRMED'
             nextRecurrence = 'NONE'
@@ -1178,6 +1261,20 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               notes,
               reportId,
             )
+            if (warrantyTriggered) {
+              for (const uid of [...new Set([defect.officerId, user.id].filter((x): x is string => Boolean(x)))]) {
+                await tx.notification.create({
+                  data: {
+                    dataset,
+                    userId: uid,
+                    defectId: defect.id,
+                    category: 'WARRANTY_REVIEW',
+                    actionUrl: '/accountability',
+                    message: `Potential warranty review required on ${target.site.road}${warrantyTriggeredContract ? ` (Contract ${warrantyTriggeredContract})` : ''}`,
+                  },
+                })
+              }
+            }
           }
 
           return {

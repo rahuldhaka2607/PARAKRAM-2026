@@ -201,8 +201,16 @@ export function installAuth(app: Express, db: PrismaClient, config: Config) {
         await db.notification.findMany({
           where: { dataset, userId: user.id },
           orderBy: { createdAt: 'desc' },
-          take: 15,
-          select: { id: true, message: true, readAt: true, createdAt: true },
+          take: 25,
+          select: {
+            id: true,
+            message: true,
+            category: true,
+            actionUrl: true,
+            defectId: true,
+            readAt: true,
+            createdAt: true,
+          },
         }),
       )
     }),

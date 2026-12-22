@@ -9,11 +9,13 @@ import { Field, Password, ErrorText } from '@/components/Forms'
 import { useSession, api, setAccount } from '@/lib/session'
 import { useHealth } from '@/lib/queries'
 import { pages } from '@/lib/navigation'
+import { LanguageSwitcher, useI18n } from '@/lib/i18n'
 
 export default function Auth({ register = false }: { register?: boolean }) {
   const { data: current } = useSession()
   const { data: health } = useHealth()
   const demo = health?.dataset === 'demo'
+  const { t, lang } = useI18n()
   const nav = useNavigate()
   const location = useLocation()
   const from = pages.find((p) => p.path === location.state?.from)?.path ?? '/dashboard'
@@ -48,14 +50,15 @@ export default function Auth({ register = false }: { register?: boolean }) {
   return (
     <main className="auth-screen">
       <section className="auth-content">
-        <Brand />
+        <div className="flex items-center justify-between gap-3">
+          <Brand />
+          <LanguageSwitcher compact />
+        </div>
         <div className="auth-main">
-          {demo && <div className="demo-chip">Development demo · Synthetic records</div>}
-          <h1>{register ? 'Create your account' : 'Welcome back'}</h1>
+          {demo && <div className="demo-chip">{t('demo_banner')}</div>}
+          <h1>{register ? t('auth_create_title') : t('auth_welcome_back')}</h1>
           <p className="text-muted text-[15px] mt-2 leading-relaxed">
-            {register
-              ? 'Register as a citizen to report road damage and follow each repair.'
-              : 'Log in to track complaints and road repairs.'}
+            {register ? t('auth_register_desc') : t('auth_login_desc')}
           </p>
           <form
             onSubmit={submit}
@@ -66,18 +69,18 @@ export default function Auth({ register = false }: { register?: boolean }) {
             }}
           >
             {register && (
-              <Field label="Full name">
+              <Field label={t('full_name')}>
                 <input
                   name="name"
                   autoComplete="name"
                   minLength={2}
                   maxLength={100}
                   required
-                  placeholder="Your full name"
+                  placeholder={lang === 'hi' ? 'आपका पूरा नाम' : 'Your full name'}
                 />
               </Field>
             )}
-            <Field label="Email address">
+            <Field label={t('email_address')}>
               <input
                 type="email"
                 maxLength={254}
@@ -91,13 +94,13 @@ export default function Auth({ register = false }: { register?: boolean }) {
             </Field>
             <Password register={register} />
             {register && (
-              <Field label="Confirm password">
+              <Field label={t('confirm_password')}>
                 <input
                   type="password"
                   required
                   name="confirm"
                   autoComplete="new-password"
-                  placeholder="Re-enter your password"
+                  placeholder={lang === 'hi' ? 'अपना पासवर्ड पुनः दर्ज करें' : 'Re-enter your password'}
                 />
               </Field>
             )}
@@ -107,25 +110,29 @@ export default function Auth({ register = false }: { register?: boolean }) {
               disabled={enter.isPending}
               type="submit"
             >
-              {enter.isPending ? 'Please wait…' : register ? 'Create account' : 'Log in'}
+              {enter.isPending ? t('please_wait') : register ? t('create_account') : t('login')}
               <ArrowRight />
             </Button>
           </form>
           <p className="text-sm text-muted mt-5 text-center">
-            {register ? 'Already registered?' : 'New to RoadWatch AI?'}{' '}
+            {register ? t('already_registered') : t('new_to_roadwatch')}{' '}
             <Link
               to={register ? '/login' : '/register'}
               state={{ from }}
               className="text-link font-semibold"
             >
-              {register ? 'Log in' : 'Create account'}
+              {register ? t('login') : t('create_account')}
             </Link>
           </p>
           {demo && !register && (
             <div className="mt-6 pt-4 border-t border-line">
               <Field
-                label="Use a demo email"
-                hint="Enter the development password set on this computer."
+                label={t('use_demo_email')}
+                hint={
+                  lang === 'hi'
+                    ? 'इस कंप्यूटर पर सेट किया गया डेवलपमेंट पासवर्ड दर्ज करें।'
+                    : 'Enter the development password set on this computer.'
+                }
               >
                 <select
                   value={
@@ -158,7 +165,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
           to="/dashboard"
           className="flex items-center gap-2 text-sm font-medium text-muted hover:text-link"
         >
-          Continue as guest
+          {lang === 'hi' ? 'अतिथि के रूप में जारी रखें' : 'Continue as guest'}
           <ArrowUpRight size={16} />
         </Link>
       </section>

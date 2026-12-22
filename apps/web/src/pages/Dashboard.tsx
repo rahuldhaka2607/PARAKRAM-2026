@@ -18,12 +18,13 @@ import {
   ClipboardCheck,
   Activity,
 } from 'lucide-react'
-import { severityLabels, type Severity } from '@roadwatch/contracts'
+import { type Severity } from '@roadwatch/contracts'
 import { useSession } from '@/lib/session'
-import { navigationFor, workTitle } from '@/lib/navigation'
-import { useAnalyticsOverview, useDashboard } from '@/lib/queries'
+import { navigationFor } from '@/lib/navigation'
+import { useAnalyticsOverview, useDashboard, useHealth } from '@/lib/queries'
 import { filterQueryString, filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
 import { dateTime, indianDate } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Heading, Loading, Failure, Empty } from '@/components/Common'
 import { FilterBar } from '@/components/FilterBar'
@@ -55,10 +56,12 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
   const { data: user } = useSession()
+  const { data: health } = useHealth()
+  const { t, lang, severityLabel, workTitleLabel } = useI18n()
   const isStaff = Boolean(
     user && ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role),
   )
-  const links = navigationFor(user?.role).flatMap((g) => g.pages)
+  const links = navigationFor(user?.role, health?.dataset === 'demo').flatMap((g) => g.pages)
   const { data, isPending, isError, refetch } = useDashboard(
     filters,
     isStaff ? user?.id ?? 'staff' : 'public',
@@ -73,31 +76,39 @@ export default function Dashboard() {
 
   const durabilityValue =
     data?.medianDurabilityDays == null
-      ? 'No samples'
+      ? lang === 'hi'
+        ? 'कोई नमूना नहीं'
+        : 'No samples'
       : data.medianDurabilityDays < 1 && data.medianDurabilityHours != null
         ? `${data.medianDurabilityHours} h`
         : `${data.medianDurabilityDays} d`
 
   const stats = [
     {
-      name: 'Total reported defects',
-      sub: `Total reports: ${(data?.reports ?? 0).toLocaleString('en-IN')}`,
+      name: t('total_reported_defects'),
+      sub:
+        lang === 'hi'
+          ? `कुल रिपोर्ट: ${(data?.reports ?? 0).toLocaleString('en-IN')}`
+          : `Total reports: ${(data?.reports ?? 0).toLocaleString('en-IN')}`,
       icon: ClipboardList,
       value: (data?.totalDefects ?? data?.reports ?? 0).toLocaleString('en-IN'),
       colour: 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
       to: listTarget({}),
     },
     {
-      name: 'Open complaints',
-      sub: `${(data?.pending ?? 0).toLocaleString('en-IN')} pending observation(s)`,
+      name: t('open_complaints'),
+      sub:
+        lang === 'hi'
+          ? `${(data?.pending ?? 0).toLocaleString('en-IN')} लंबित अवलोकन`
+          : `${(data?.pending ?? 0).toLocaleString('en-IN')} pending observation(s)`,
       icon: Clock3,
       value: (data?.openComplaints ?? data?.pending ?? 0).toLocaleString('en-IN'),
       colour: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
       to: listTarget({ status: 'ACTIVE' }),
     },
     {
-      name: 'Repairs awaiting verification',
-      sub: 'Submitted completion claims',
+      name: t('awaiting_verification'),
+      sub: lang === 'hi' ? 'प्रस्तुत पूर्णता दावे' : 'Submitted completion claims',
       icon: ShieldCheck,
       value: (data?.awaitingVerification ?? 0).toLocaleString('en-IN'),
       colour: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
@@ -107,32 +118,41 @@ export default function Dashboard() {
           : listTarget({ status: 'AWAITING_REVIEW' }),
     },
     {
-      name: 'Verified repairs',
-      sub: `${(data?.roads ?? 0).toLocaleString('en-IN')} tracked road sites`,
+      name: t('verified_repairs'),
+      sub:
+        lang === 'hi'
+          ? `${(data?.roads ?? 0).toLocaleString('en-IN')} ट्रैक किए गए सड़क खंड`
+          : `${(data?.roads ?? 0).toLocaleString('en-IN')} tracked road sites`,
       icon: Wrench,
       value: (data?.verifiedRepairs ?? data?.repairs ?? 0).toLocaleString('en-IN'),
       colour: 'bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-300',
       to: listTarget({ status: 'REPAIRED' }),
     },
     {
-      name: 'Confirmed recurring defects',
-      sub: 'Verified repeat cycles',
+      name: t('confirmed_recurring_defects'),
+      sub: lang === 'hi' ? 'सत्यापित पुनरावृत्ति चक्र' : 'Verified repeat cycles',
       icon: Repeat2,
       value: (data?.confirmedRecurrences ?? 0).toLocaleString('en-IN'),
       colour: 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300',
       to: listTarget({ recurrence: 'CONFIRMED' }),
     },
     {
-      name: 'Median observed durability',
-      sub: `Sample size: ${data?.durabilitySampleSize ?? 0}`,
+      name: t('median_observed_durability'),
+      sub:
+        lang === 'hi'
+          ? `नमूना आकार: ${data?.durabilitySampleSize ?? 0}`
+          : `Sample size: ${data?.durabilitySampleSize ?? 0}`,
       icon: Timer,
       value: durabilityValue,
       colour: 'bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-300',
       to: withFilters('/live-map', filters, { recurrence: 'CONFIRMED' }),
     },
     {
-      name: 'Pending inspections',
-      sub: `${(data?.priorityQueue?.length ?? 0).toLocaleString('en-IN')} site(s) in queue`,
+      name: t('pending_inspections'),
+      sub:
+        lang === 'hi'
+          ? `कतार में ${(data?.priorityQueue?.length ?? 0).toLocaleString('en-IN')} स्थान`
+          : `${(data?.priorityQueue?.length ?? 0).toLocaleString('en-IN')} site(s) in queue`,
       icon: ClipboardCheck,
       value: (data?.pendingInspections ?? 0).toLocaleString('en-IN'),
       colour: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
@@ -148,20 +168,26 @@ export default function Dashboard() {
   return (
     <div className="grid gap-5">
       <Heading
-        title="Dashboard"
-        description={'Road network overview · ' + indianDate.format(new Date())}
+        title={t('dashboard_title')}
+        description={
+          (lang === 'hi' ? 'सड़क नेटवर्क अवलोकन · ' : 'Road network overview · ') +
+          indianDate.format(new Date())
+        }
       >
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" asChild>
             <a href={exportCsvUrl} download>
               <Download size={15} />
-              Export CSV
+              {t('export_csv')}
             </a>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/track">{t('nav_track_report')}</Link>
           </Button>
           <Button variant="outline" asChild>
             <Link to={withFilters('/live-map', filters)}>
               <MapPinned />
-              Live Map
+              {t('live_map')}
             </Link>
           </Button>
           <Button asChild>
@@ -169,12 +195,12 @@ export default function Dashboard() {
               {!user || user.role === 'CITIZEN' ? (
                 <>
                   <Camera />
-                  Report Damage
+                  {t('report_damage')}
                 </>
               ) : (
                 <>
                   <Files />
-                  {workTitle(user.role)}
+                  {workTitleLabel(user.role)}
                 </>
               )}
             </Link>
@@ -228,12 +254,12 @@ export default function Dashboard() {
           <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5">
             <section className="panel flex flex-col">
               <div className="panel-head border-b border-line">
-                <h3>Priority inspection queue</h3>
+                <h3>{lang === 'hi' ? 'प्राथमिकता निरीक्षण कतार' : 'Priority inspection queue'}</h3>
                 <Link
                   to={isStaff ? withFilters('/my-reports', filters) : withFilters('/live-map', filters, { recurrence: 'ANY' })}
                   className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                 >
-                  View all
+                  {lang === 'hi' ? 'सभी देखें' : 'View all'}
                   <ArrowUpRight size={15} />
                 </Link>
               </div>
@@ -253,7 +279,7 @@ export default function Dashboard() {
                           <div className="flex flex-wrap items-center gap-2">
                             <b>{item.road}</b>
                             <span className="text-muted">· {item.city}</span>
-                            <span className="tag">{severityLabels[item.severity as Severity]}</span>
+                            <span className="tag">{severityLabel(item.severity as Severity)}</span>
                             {item.priority.riskScore != null && item.priority.riskLevel && (
                               <span className={'tag ' + riskToneClass(item.priority.riskLevel)}>
                                 Risk {item.priority.riskScore}/100
@@ -291,8 +317,10 @@ export default function Dashboard() {
 
             <section className="panel flex flex-col">
               <div className="panel-head border-b border-line">
-                <h3>Location-wise complaint distribution</h3>
-                <span className="text-xs text-muted">{distribution.length} cities</span>
+                <h3>{lang === 'hi' ? 'स्थान-वार शिकायत वितरण' : 'Location-wise complaint distribution'}</h3>
+                <span className="text-xs text-muted">
+                  {distribution.length} {lang === 'hi' ? 'शहर' : 'cities'}
+                </span>
               </div>
               {distribution.length ? (
                 <div className="p-4 grid gap-2.5 text-sm">
@@ -323,9 +351,13 @@ export default function Dashboard() {
 
             <section className="panel p-4 sm:p-5 flex flex-col">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="text-base font-semibold tracking-tight">Recurrence trends</h3>
+                <h3 className="text-base font-semibold tracking-tight">
+                  {lang === 'hi' ? 'पुनरावृत्ति रुझान' : 'Recurrence trends'}
+                </h3>
                 <span className="text-xs text-muted">
-                  Persisted monthly observations, recurrences & verified repairs (IST)
+                  {lang === 'hi'
+                    ? 'मासिक अवलोकन, पुनरावृत्ति और सत्यापित मरम्मत (IST)'
+                    : 'Persisted monthly observations, recurrences & verified repairs (IST)'}
                 </span>
               </div>
               {trends.length ? (
@@ -365,7 +397,7 @@ export default function Dashboard() {
                   to={withFilters('/my-reports', filters)}
                   className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                 >
-                  {workTitle(user?.role)}
+                  {workTitleLabel(user?.role)}
                   <ArrowUpRight size={15} />
                 </Link>
               </div>

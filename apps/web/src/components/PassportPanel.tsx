@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   Clock,
   ExternalLink,
+  FileDown,
   History as HistoryIcon,
   IndianRupee,
   MapPinned,
@@ -67,6 +68,15 @@ export function RoadPassportPanel({
                 <Link to={'/live-map?site=' + summary.id} className="text-link">
                   View on Live Map →
                 </Link>
+                <a
+                  href={`/api/sites/${summary.id}/report.pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-link inline-flex items-center gap-1"
+                >
+                  <FileDown size={12} />
+                  Download Public PDF Report
+                </a>
                 {!standalone && (
                   <Link
                     to={passportPath}

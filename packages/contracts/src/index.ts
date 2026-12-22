@@ -49,8 +49,15 @@ export const recurrenceFilterValues = z.enum([
 ])
 export type RecurrenceFilter = z.infer<typeof recurrenceFilterValues>
 
+export const repairClaimStatuses = z.enum(['SUBMITTED', 'APPROVED', 'REJECTED'])
+
 export const sharedFilterSchema = z.object({
   q: z.string().trim().max(120).optional(),
+  complaintId: z.string().trim().max(80).optional(),
+  roadId: z.string().trim().max(80).optional(),
+  landmark: z.string().trim().max(120).optional(),
+  contractorName: z.string().trim().max(100).optional(),
+  repairStatus: repairClaimStatuses.optional(),
   city: z.string().trim().max(100).optional(),
   category: z.string().trim().max(80).optional(),
   severity: severities.optional(),
@@ -1094,3 +1101,121 @@ export type NearbyResponse = {
 }
 export type DashboardData = z.infer<typeof dashboardSchema>
 export type SitesData = z.infer<typeof sitesSchema>
+
+export const notificationCategories = z.enum([
+  'COMPLAINT_UPDATE',
+  'ASSIGNMENT_CHANGE',
+  'REPAIR_COMPLETION',
+  'INSPECTION_RESULT',
+  'RECURRENCE_ALERT',
+  'FOLLOW_UP_REMINDER',
+  'WARRANTY_REVIEW',
+  'SYSTEM',
+])
+export type NotificationCategory = z.infer<typeof notificationCategories>
+
+export type NotificationItem = {
+  id: string
+  message: string
+  category: NotificationCategory
+  actionUrl: string | null
+  defectId: string | null
+  readAt: string | null
+  createdAt: string
+}
+
+export type NotificationCentreData = {
+  unreadCount: number
+  items: NotificationItem[]
+  followUpReminders: Array<{
+    inspectionId: string
+    defectId: string
+    siteId: string
+    road: string
+    city: string
+    scheduledAt: string
+    overdue: boolean
+    intervalDays: number | null
+    label: string
+  }>
+  warrantyReminders: Array<{
+    repairId: string
+    defectId: string | null
+    siteId: string
+    road: string
+    city: string
+    contractRef: string | null
+    warrantyExpiresAt: string
+    notice: string
+  }>
+}
+
+export type PublicTrackItem = {
+  complaintId: string
+  trackingCode: string
+  roadCode: string
+  siteId: string
+  road: string
+  city: string
+  landmark: string | null
+  direction: string | null
+  latitude: number
+  longitude: number
+  category: string
+  severity: Severity
+  status: keyof typeof workLabels
+  origin: 'seeded' | 'submitted'
+  reportedAt: string
+  updatedAt: string
+  contractorName: string | null
+  approvedRepairs: number
+  latestRepairAt: string | null
+  latestRepairStatus: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | null
+  recordedExpenditureInr: number
+  confirmedRecurrence: boolean
+  pendingRecurrence: boolean
+  observedDurabilityLabel: string | null
+  warrantyReviewRequired: boolean
+  warrantyNotice: string | null
+  healthScore: number | null
+  healthLabel: string
+  milestones: Array<{
+    time: string
+    title: string
+    status: string
+  }>
+  passportPath: string
+  publicPdfPath: string
+}
+
+export type PublicTrackResponse = {
+  query: string
+  dataset: 'live' | 'demo'
+  results: PublicTrackItem[]
+}
+
+export type DemoStoryState = {
+  available: boolean
+  dataset: 'demo' | 'live'
+  storyRoadId: string | null
+  storyDefectId: string | null
+  currentStep: number
+  completedSteps: number[]
+  summary: string
+  steps: Array<{
+    step: number
+    title: string
+    description: string
+    done: boolean
+    timestamp: string | null
+  }>
+  warrantyNotice: string | null
+  observedDurationLabel: string | null
+  links: {
+    passport: string | null
+    track: string | null
+    accountability: string
+    notifications: string
+    pdfPublic: string | null
+  }
+}

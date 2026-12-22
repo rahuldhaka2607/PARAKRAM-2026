@@ -2,6 +2,11 @@ import { sharedFilterSchema, type SharedFilters } from '@roadwatch/contracts'
 
 const filterKeys = [
   'q',
+  'complaintId',
+  'roadId',
+  'landmark',
+  'contractorName',
+  'repairStatus',
   'city',
   'category',
   'severity',

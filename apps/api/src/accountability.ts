@@ -464,6 +464,12 @@ export function installAccountability(
                   dataset,
                   userId: uid,
                   defectId,
+                  category: requestReinspection
+                    ? 'FOLLOW_UP_REMINDER'
+                    : outcome === 'DAMAGE_RETURNED'
+                      ? 'RECURRENCE_ALERT'
+                      : 'REPAIR_COMPLETION',
+                  actionUrl: requestReinspection ? '/inspections' : '/my-reports',
                   message: summaryMsg,
                 },
               })

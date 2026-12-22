@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   ExternalLink,
+  FileDown,
   IndianRupee,
   ImageOff,
 } from 'lucide-react'
@@ -235,7 +236,7 @@ export default function History() {
                           </p>
                         </div>
                       )}
-                      <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap gap-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -246,6 +247,20 @@ export default function History() {
                             <ExternalLink size={14} />
                             Open public road passport
                           </Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="max-w-full whitespace-normal h-auto py-1.5"
+                          asChild
+                        >
+                          <a
+                            href={`/api/sites/${summary.id}/report.pdf`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <FileDown size={14} />
+                            Download Public PDF Report
+                          </a>
                         </Button>
                       </div>
                     </div>

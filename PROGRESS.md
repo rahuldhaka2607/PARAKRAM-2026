@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 7 implementation complete. Persistent RoadWatch Digital Road Passports (`/roads/:id` + scannable QR + PII/private-file redaction), Repair Warranty & Contract Tracking with PDF/image supporting documents (`/api/repairs/:id/warranty`, `/api/repairs/:id/documents`, `/api/documents/:id`) and `"Potential warranty review required."` alerts, Indian currency expenditure breakdowns (total, repeated-repair, and recurrence-associated expenditure), Configurable Follow-up Inspections (`7`, `30`, `90` days and custom dates across Upcoming/Overdue/Completed `/inspections`), Extended Citizen Verification (`Visible improvement`, `Damage remains`, `Damage returned`, follow-up photos, and `Request reinspection` kept strictly separate from official inspector confirmation), and the role-scoped Accountability Dashboard (`/accountability`) with preserved audit history are verified. Awaiting user's Phase 8 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 8 implementation complete. Branded PDF Inspection Reports (`GET /api/sites/:id/report.pdf` redacted for public visitors and `GET /api/cases/:id/report.pdf` access-checked with authorized photos & Digital Road Passport QR codes via `pdfkit` + `qrcode`, `Asia/Kolkata` dates, `INR` formatting, and `Page X of Y` pagination), persistent Hindi & English bilingual UI switching (`LanguageProvider`, `LanguageSwitcher`, local-storage persistence), the categorized Database Notification Centre (`NotificationCategory`, `actionUrl`, `GET /api/notifications/centre`, `POST /api/notifications/:id/read`, `/notifications`), role-scoped Advanced Search (`GET /api/search`, `FilterBar`), PII-free Public Complaint Tracking (`GET /api/track`, `/track`), and the repeatable development-only Guided 18-Day Recurrence Demonstration (`GET/POST /api/demo/story`, `/demo`, rejected outside `DATASET=demo && NODE_ENV!==production`) are verified. Stopping after Phase 8 per instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -78,14 +78,23 @@
 - [x] Build the role-scoped Accountability Dashboard (`GET /api/accountability/queue`, `/accountability`) unifying early recurrence alerts, warranty review cases, overdue inspections, repeatedly repaired locations, unverified repair claims, and audit trail history.
 - [x] Verify Phase 7 end-to-end across [phase7-accountability.test.ts](apps/api/test/phase7-accountability.test.ts) and [phase-seven.spec.ts](tests/e2e/phase-seven.spec.ts) (`npm run build`, **14/14** Node/PostgreSQL tests, **8/8** Python Vision tests, **15/15** Playwright Chromium E2E tests, and live `dev:demo` migration & endpoint checks).
 
+### Phase 8 · PDF reports, Hindi/English UI, notification centre, search, public tracking & guided demo
+
+- [x] Apply non-destructive PostgreSQL migration [20261222050000_phase8_notifications](apps/api/prisma/migrations/20261222050000_phase8_notifications/migration.sql) adding `NotificationCategory` (`COMPLAINT_UPDATE`, `ASSIGNMENT_CHANGE`, `REPAIR_COMPLETION`, `INSPECTION_RESULT`, `RECURRENCE_ALERT`, `FOLLOW_UP_REMINDER`, `WARRANTY_REVIEW`), `Notification.category`, and `Notification.actionUrl`, and update backend emitters (`auth.ts`, `cases.ts`, `accountability.ts`) with deep links and active-warranty recurrence alerts.
+- [x] Implement branded downloadable PDF reports (`apps/api/src/pdf-report.ts` using `pdfkit` + `qrcode`): `GET /api/sites/:id/report.pdf` (public PII-free road passport dossier) and access-checked `GET /api/cases/:id/report.pdf` (full complaint details + up to 4 authorized evidence JPEGs + timeline + durability + health explanation + warranty review status + recorded `INR` expenditure + `Asia/Kolkata` date + scannable Digital Road Passport QR + `Page X of Y` footers).
+- [x] Add Hindi and English language switching (`apps/web/src/lib/i18n.tsx` + `<LanguageSwitcher />` in Topbar, Landing Hero, Auth, and Settings) with persisted preference (`localStorage`) covering navigation, forms, buttons, validation messages, status/severity labels, dashboard cards, notifications, and localized API error formatting.
+- [x] Build the categorized Database Notification Centre (`GET /api/notifications/centre`, `POST /api/notifications/:id/read`, `/notifications` in `NotificationsPage.tsx` and Topbar unread popover in `Notifications.tsx`) uniting database alerts, upcoming/overdue follow-up reminders, and active warranty review reminders with filter chips and navigation links.
+- [x] Implement role-scoped Advanced Search (`GET /api/search`, extended `SharedFilters` across `cases.ts` and `FilterBar.tsx`) supporting Complaint ID (`#` / UUID prefix/suffix), Road ID, road name, city, landmark, contractor, and repair claim status, plus the PII-redacted Public Tracking portal (`GET /api/track`, `/track` in `Track.tsx`).
+- [x] Build the repeatable development-only Guided 18-Day Recurrence Demonstration (`GET/POST /api/demo/story`, `/demo` in `DemoGuide.tsx`, guarded strictly on `DATASET === 'demo' && NODE_ENV !== 'production'`) advancing/resetting isolated `dddee900-...` synthetic records without disturbing submitted reports or live data.
+- [x] Verify Phase 8 end-to-end across [phase8-features.test.ts](apps/api/test/phase8-features.test.ts) and [phase-eight.spec.ts](tests/e2e/phase-eight.spec.ts) (`npm run build`, **15/15** Node/PostgreSQL tests, **8/8** Python Vision tests, **16/16** Playwright Chromium E2E tests, and live `dev:demo` PDF/track/story checks).
+
 ### Future rehearsal & later enhancements (Awaiting further instructions)
 
 - [ ] Conduct full dry-run rehearsal without map tiles or vision and verify end-to-end keyboard/offline recovery.
 
-### Phases 8–12 · Extended platform roadmap (Awaiting user instructions)
+### Phases 9–12 · Extended platform roadmap (Awaiting user instructions)
 
-- [ ] **Phase 8:** Pending user's Phase 8 prompt (scope and acceptance criteria to be confirmed sequentially).
-- [ ] **Phase 9:** Pending user's Phase 9 prompt.
+- [ ] **Phase 9:** Pending user's Phase 9 prompt (scope and acceptance criteria to be confirmed sequentially).
 - [ ] **Phase 10:** Pending user's Phase 10 prompt.
 - [ ] **Phase 11:** Pending user's Phase 11 prompt.
 - [ ] **Phase 12:** Pending user's Phase 12 prompt.
@@ -141,6 +150,10 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 7 | `npm test` (Node + Python) | Passed **14/14** Node/PostgreSQL tests (`94.7s` with `--test-concurrency=2`, including `phase7-accountability.test.ts`) AND **8/8** Python Vision unit tests (`1.308s`). |
 | Phase 7 | `npm run test:e2e` | Passed **15/15** Playwright Chromium tests (`2.3m`) with live OpenCV Vision on port `8200` (including `phase-seven.spec.ts` covering `/roads/:id` QR Passport & PII redaction, repair warranty/contract & PDF doc upload, 30-day follow-up & `/inspections` tabs, extended citizen `Damage returned` + `Request reinspection` + photo feedback, confirmation inside warranty displaying `"Potential warranty review required."`, `/accountability` dashboard, and `360px`/`390px`/`1280px`/`1440px` layouts). |
 | Phase 7 | `npm run dev:demo` live endpoints | Verified live `/api/health` (`db=True vision=True storage=True dataset=demo`), `/api/sites/:id/passport` (`Indirapuram Main Road`: `GZB-MC-2026-104`, `12` months warranty), and `/api/analytics/overview` (`expenditure=390000`). |
+| Phase 8 | Non-destructive migration & `npm run build` | Applied `20261222050000_phase8_notifications` cleanly on `.local/pg17`; `npm run build` passed across Prisma Client (`7.8.0`), `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web` (`vite build` in `27.06s`, bundling `NotificationsPage`, `DemoGuide`, `Track`, and `qrcode`). |
+| Phase 8 | `npm test` (Node + Python) | Passed **15/15** Node/PostgreSQL tests (`133.5s` with `--test-concurrency=2`, including `phase8-features.test.ts`) AND **8/8** Python Vision unit tests (`1.417s`). |
+| Phase 8 | `npm run test:e2e` | Passed **16/16** Playwright Chromium tests (`4.4m`) with live OpenCV Vision on port `8200` (including `phase-eight.spec.ts` verifying PDF `%PDF-1.3` downloads & PII redaction, Hindi/English toggle persistence across reloads, categorized Notification Centre & unread clearing, Complaint ID/Contractor/Repair Status Advanced Search, `/track` public portal, repeatable `/demo` 7-step story preservation across live submitted complaints, and `360px`/`390px`/`1280px`/`1440px` layouts). |
+| Phase 8 | `npm run dev:demo` live endpoints | Verified live `/api/health` (`database=true`, `vision=true`, `storage=true`, `dataset=demo`, `opencv=5.1.0`), `/api/track` (`6` seeded public items, zero PII), `/api/sites/dddee000-0000-4000-a000-000000000303/report.pdf` (`200`, `application/pdf`, `8922` bytes, `%PDF-1.3`), `/api/demo/story` (`7` steps on Sahibabad Link Corridor), and `/` (`200`). |
 
 ## Known issues and risks
 

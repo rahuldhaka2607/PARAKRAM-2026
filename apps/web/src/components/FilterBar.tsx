@@ -2,15 +2,17 @@ import { useState } from 'react'
 import { Filter, RotateCcw, Search } from 'lucide-react'
 import {
   categories,
+  repairClaimStatuses,
   severities,
-  severityLabels,
   workLabels,
   type RecurrenceFilter,
   type Severity,
   type SharedFilters,
+  type WorkStatus,
 } from '@roadwatch/contracts'
 import { Button } from '@/components/ui/button'
 import { countActiveFilters } from '@/lib/filters'
+import { useI18n } from '@/lib/i18n'
 
 const recurrenceOptions: { value: RecurrenceFilter; label: string }[] = [
   { value: 'ALL', label: 'All recurrence states' },
@@ -31,9 +33,10 @@ export function FilterBar({
   cities = [],
   roads = [],
   contractors,
-  searchPlaceholder = 'Road, landmark or city',
+  searchPlaceholder,
   showStatus = true,
   compactMobile = true,
+  advancedSearch = false,
 }: {
   filters: SharedFilters
   onChange: (next: SharedFilters) => void
@@ -44,9 +47,21 @@ export function FilterBar({
   searchPlaceholder?: string
   showStatus?: boolean
   compactMobile?: boolean
+  advancedSearch?: boolean
 }) {
+  const { t, lang, statusLabel, severityLabel, categoryLabel, repairClaimLabel } = useI18n()
   const [expanded, setExpanded] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(
+    Boolean(
+      filters.complaintId ||
+        filters.roadId ||
+        filters.landmark ||
+        filters.contractorName ||
+        filters.repairStatus,
+    ),
+  )
   const activeCount = countActiveFilters(filters)
+  const placeholderText = searchPlaceholder ?? (lang === 'hi' ? t('search_placeholder') : 'Road, landmark or city')
 
   const patch = (key: keyof SharedFilters, value: string) => {
     const next = { ...filters }
@@ -72,9 +87,21 @@ export function FilterBar({
             className="control !pl-9"
             value={filters.q ?? ''}
             onChange={(e) => patch('q', e.target.value)}
-            placeholder={searchPlaceholder}
+            placeholder={placeholderText}
           />
         </label>
+        {advancedSearch && (
+          <Button
+            type="button"
+            variant={showAdvanced ? 'default' : 'outline'}
+            size="sm"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((v) => !v)}
+          >
+            <Search size={15} />
+            {t('advanced_search')}
+          </Button>
+        )}
         {compactMobile && (
           <Button
             type="button"
@@ -85,16 +112,77 @@ export function FilterBar({
             onClick={() => setExpanded((v) => !v)}
           >
             <Filter size={16} />
-            Filters{activeCount > 0 ? ` (${activeCount})` : ''}
+            {lang === 'hi' ? 'फ़िल्टर' : 'Filters'}{activeCount > 0 ? ` (${activeCount})` : ''}
           </Button>
         )}
         {activeCount > 0 && (
           <Button type="button" variant="ghost" size="sm" onClick={onReset}>
             <RotateCcw size={15} />
-            Reset filters
+            {t('reset_filters')}
           </Button>
         )}
       </div>
+
+      {advancedSearch && showAdvanced && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-sm border-t border-line pt-3">
+          <label className="grid gap-1 text-xs text-muted">
+            <span>{t('complaint_id_label')}</span>
+            <input
+              aria-label={t('complaint_id_label')}
+              className="control"
+              value={filters.complaintId ?? ''}
+              onChange={(e) => patch('complaintId', e.target.value)}
+              placeholder="UUID or RW-CASE-..."
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-muted">
+            <span>{t('road_id_label')}</span>
+            <input
+              aria-label={t('road_id_label')}
+              className="control"
+              value={filters.roadId ?? ''}
+              onChange={(e) => patch('roadId', e.target.value)}
+              placeholder="UUID or RW-..."
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-muted">
+            <span>{t('landmark_label')}</span>
+            <input
+              aria-label={t('landmark_label')}
+              className="control"
+              value={filters.landmark ?? ''}
+              onChange={(e) => patch('landmark', e.target.value)}
+              placeholder={lang === 'hi' ? 'लैंडमार्क नाम' : 'Nearby landmark'}
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-muted">
+            <span>{t('contractor_label')}</span>
+            <input
+              aria-label={t('contractor_label')}
+              className="control"
+              value={filters.contractorName ?? ''}
+              onChange={(e) => patch('contractorName', e.target.value)}
+              placeholder={lang === 'hi' ? 'ठेकेदार नाम' : 'Contractor firm'}
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-muted">
+            <span>{t('repair_status_label')}</span>
+            <select
+              aria-label={t('repair_status_label')}
+              className="control"
+              value={filters.repairStatus ?? ''}
+              onChange={(e) => patch('repairStatus', e.target.value)}
+            >
+              <option value="">{t('all_repair_statuses')}</option>
+              {repairClaimStatuses.options.map((rs) => (
+                <option key={rs} value={rs}>
+                  {repairClaimLabel(rs)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       <div
         className={
@@ -108,7 +196,7 @@ export function FilterBar({
           value={filters.city ?? ''}
           onChange={(e) => patch('city', e.target.value)}
         >
-          <option value="">All cities</option>
+          <option value="">{t('all_cities')}</option>
           {cities.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -123,7 +211,7 @@ export function FilterBar({
             value={filters.siteId ?? ''}
             onChange={(e) => patch('siteId', e.target.value)}
           >
-            <option value="">All roads</option>
+            <option value="">{t('all_roads')}</option>
             {roads.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.road} ({r.city})
@@ -138,10 +226,10 @@ export function FilterBar({
           value={filters.category ?? ''}
           onChange={(e) => patch('category', e.target.value)}
         >
-          <option value="">All categories</option>
+          <option value="">{t('all_categories')}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
-              {c}
+              {categoryLabel(c)}
             </option>
           ))}
         </select>
@@ -152,10 +240,10 @@ export function FilterBar({
           value={filters.severity ?? ''}
           onChange={(e) => patch('severity', e.target.value)}
         >
-          <option value="">All severities</option>
+          <option value="">{t('all_severities')}</option>
           {severities.options.map((s) => (
             <option key={s} value={s}>
-              {severityLabels[s as Severity]}
+              {severityLabel(s as Severity)}
             </option>
           ))}
         </select>
@@ -167,11 +255,11 @@ export function FilterBar({
             value={filters.status ?? ''}
             onChange={(e) => patch('status', e.target.value)}
           >
-            <option value="">All statuses</option>
-            <option value="ACTIVE">Open / Unresolved complaints</option>
-            {Object.entries(workLabels).map(([key, label]) => (
+            <option value="">{t('all_statuses')}</option>
+            <option value="ACTIVE">{t('open_unresolved')}</option>
+            {Object.keys(workLabels).map((key) => (
               <option key={key} value={key}>
-                {label}
+                {statusLabel(key as WorkStatus)}
               </option>
             ))}
           </select>
@@ -197,7 +285,7 @@ export function FilterBar({
             value={filters.contractorId ?? ''}
             onChange={(e) => patch('contractorId', e.target.value)}
           >
-            <option value="">All contractors</option>
+            <option value="">{t('all_contractors')}</option>
             {contractors.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} · {c.city}
@@ -207,7 +295,7 @@ export function FilterBar({
         )}
 
         <label className="grid gap-1 text-xs text-muted">
-          <span>From date</span>
+          <span>{t('from_date')}</span>
           <input
             aria-label="From date"
             type="date"
@@ -218,7 +306,7 @@ export function FilterBar({
         </label>
 
         <label className="grid gap-1 text-xs text-muted">
-          <span>To date</span>
+          <span>{t('to_date')}</span>
           <input
             aria-label="To date"
             type="date"

@@ -3,7 +3,6 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   categories,
   severities,
-  severityLabels,
   type NearbyResponse,
   type Severity,
   type Site,
@@ -28,6 +27,7 @@ import { Field, ErrorText, Submit } from '@/components/Forms'
 import { api, useAction } from '@/lib/session'
 import { useSites } from '@/lib/queries'
 import { dateTime } from '@/lib/utils'
+import { useI18n } from '@/lib/i18n'
 import { Scene } from '@/components/Brand'
 
 function metres(lat: number, lon: number, s: Site) {
@@ -42,6 +42,7 @@ function metres(lat: number, lon: number, s: Site) {
 
 export default function Report() {
   const [searchParams] = useSearchParams()
+  const { lang, categoryLabel, severityLabel } = useI18n()
   const { data, isPending, isError, refetch } = useSites()
   const [id, setId] = useState(() => searchParams.get('site') ?? '')
   const [cityName, setCityName] = useState('')
@@ -205,27 +206,53 @@ export default function Report() {
   }
 
   const receipt = save.data ?? support.data
+  const isHi = lang === 'hi'
   if (receipt) {
     const supported = Boolean(support.data && !save.data)
+    const trackRef = (save.data as { defectId?: string } | undefined)?.defectId ?? receipt.id
+    const trackCode = `RW-CASE-${trackRef.slice(-8).toUpperCase()}`
     return (
       <div className="panel py-8">
         <Empty
-          title={supported ? 'Support recorded' : 'Report submitted'}
+          title={
+            supported
+              ? isHi
+                ? 'समर्थन दर्ज किया गया'
+                : 'Support recorded'
+              : isHi
+                ? 'रिपोर्ट जमा हो गई'
+                : 'Report submitted'
+          }
           icon={<CheckCircle2 size={38} />}
           description={
-            (supported ? 'Support reference · ' : 'Complaint reference · ') +
-            receipt.id.slice(-8).toUpperCase() +
+            (supported
+              ? isHi
+                ? 'समर्थन संदर्भ · '
+                : 'Support reference · '
+              : isHi
+                ? 'शिकायत ट्रैकिंग कोड · '
+                : 'Complaint reference · ') +
+            trackCode +
             (save.data?.possibleRecurrence
-              ? ' · Flagged as possible recurrence for inspector review.'
+              ? isHi
+                ? ' · निरीक्षक समीक्षा के लिए संभावित पुनरावृत्ति के रूप में चिह्नित।'
+                : ' · Flagged as possible recurrence for inspector review.'
               : '')
           }
         >
           <div className="flex flex-wrap justify-center gap-3">
             <Button asChild>
-              <Link to="/my-reports">Track complaint</Link>
+              <Link to="/my-reports">{isHi ? 'मेरी शिकायत ट्रैक करें' : 'Track complaint'}</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link to={'/road-history?site=' + receipt.siteId}>View road history</Link>
+              <Link to={'/track?q=' + encodeURIComponent(trackRef)}>
+                {isHi ? 'सार्वजनिक ट्रैकिंग' : 'Track publicly'}
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to={'/road-history?site=' + receipt.siteId}>
+                {isHi ? 'सड़क इतिहास देखें' : 'View road history'}
+              </Link>
             </Button>
           </div>
         </Empty>
@@ -236,8 +263,12 @@ export default function Report() {
   return (
     <>
       <Heading
-        title="Report Damage"
-        description="Share the exact location and a photo of the affected stretch."
+        title={isHi ? 'क्षति की रिपोर्ट करें' : 'Report Damage'}
+        description={
+          isHi
+            ? 'प्रभावित सड़क खंड का सटीक स्थान और स्पष्ट फ़ोटो साझा करें।'
+            : 'Share the exact location and a photo of the affected stretch.'
+        }
       />
       {isPending ? (
         <Loading />
@@ -277,7 +308,7 @@ export default function Report() {
             )}
             <fieldset disabled={!!id} hidden={!!id} className="space-y-4 min-w-0">
               <div className="form-grid">
-                <Field label="City">
+                <Field label={isHi ? 'शहर' : 'City'}>
                   <input
                     required
                     minLength={2}
@@ -288,7 +319,7 @@ export default function Report() {
                     placeholder="Ghaziabad"
                   />
                 </Field>
-                <Field label="Road name">
+                <Field label={isHi ? 'सड़क का नाम' : 'Road name'}>
                   <input
                     required
                     name="road"
@@ -301,10 +332,10 @@ export default function Report() {
                 </Field>
               </div>
               <div className="form-grid">
-                <Field label="Landmark or direction">
+                <Field label={isHi ? 'लैंडमार्क या दिशा' : 'Landmark or direction'}>
                   <input name="landmark" maxLength={150} placeholder="Near the metro station" />
                 </Field>
-                <Field label="Road direction (optional)">
+                <Field label={isHi ? 'सड़क की दिशा (वैकल्पिक)' : 'Road direction (optional)'}>
                   <input
                     name="direction"
                     maxLength={80}
@@ -317,12 +348,18 @@ export default function Report() {
               <div className="flex flex-wrap gap-3 items-center">
                 <Button variant="outline" type="button" onClick={locate} disabled={locating}>
                   <LocateFixed />
-                  {locating ? 'Locating…' : 'Use current location'}
+                  {locating
+                    ? isHi
+                      ? 'स्थान खोजा जा रहा है…'
+                      : 'Locating…'
+                    : isHi
+                      ? 'वर्तमान स्थान उपयोग करें'
+                      : 'Use current location'}
                 </Button>
               </div>
               <ErrorText error={gps} />
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Latitude">
+                <Field label={isHi ? 'अक्षांश (Latitude)' : 'Latitude'}>
                   <input
                     required
                     type="number"
@@ -334,7 +371,7 @@ export default function Report() {
                     placeholder="28.6792"
                   />
                 </Field>
-                <Field label="Longitude">
+                <Field label={isHi ? 'देशांतर (Longitude)' : 'Longitude'}>
                   <input
                     required
                     type="number"
@@ -346,7 +383,7 @@ export default function Report() {
                     placeholder="77.3843"
                   />
                 </Field>
-                <Field label="GPS accuracy (m)">
+                <Field label={isHi ? 'जीपीएस सटीकता (मीटर)' : 'GPS accuracy (m)'}>
                   <input
                     type="number"
                     min={0}
@@ -370,8 +407,12 @@ export default function Report() {
                   <div>
                     <h3 className="font-semibold">
                       {hasSimilarDamage
-                        ? 'Similar road damage has already been reported nearby.'
-                        : 'Matching road segments found within radius.'}
+                        ? isHi
+                          ? 'पास में इसी तरह की सड़क क्षति की रिपोर्ट पहले से दर्ज है।'
+                          : 'Similar road damage has already been reported nearby.'
+                        : isHi
+                          ? 'त्रिज्या के भीतर मिलते-जुलते सड़क खंड मिले।'
+                          : 'Matching road segments found within radius.'}
                     </h3>
                     <p className="text-muted text-xs mt-1">
                       Nearby roads within {nearbyQuery.data?.effectiveRadiusMetres ?? 25} m. Distinct nearby potholes are never merged automatically.
@@ -507,7 +548,7 @@ export default function Report() {
             )}
 
             <div className="form-grid">
-              <Field label="Damage type">
+              <Field label={isHi ? 'क्षति का प्रकार' : 'Damage type'}>
                 <select
                   name="category"
                   value={category}
@@ -517,11 +558,13 @@ export default function Report() {
                   }}
                 >
                   {categories.map((c) => (
-                    <option key={c}>{c}</option>
+                    <option key={c} value={c}>
+                      {categoryLabel(c)}
+                    </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Estimated severity">
+              <Field label={isHi ? 'अनुमानित गंभीरता' : 'Estimated severity'}>
                 <select
                   name="severity"
                   value={severity}
@@ -529,23 +572,30 @@ export default function Report() {
                 >
                   {severities.options.map((s) => (
                     <option key={s} value={s}>
-                      {severityLabels[s as Severity]}
+                      {severityLabel(s as Severity)}
                     </option>
                   ))}
                 </select>
               </Field>
             </div>
-            <Field label="Description">
+            <Field label={isHi ? 'विवरण' : 'Description'}>
               <textarea
                 name="description"
                 required
                 rows={3}
                 minLength={10}
                 maxLength={1000}
-                placeholder="Describe the damage in at least 10 characters."
+                placeholder={
+                  isHi
+                    ? 'कम से कम 10 अक्षरों में क्षति का विवरण लिखें।'
+                    : 'Describe the damage in at least 10 characters.'
+                }
               />
             </Field>
-            <Field label="Photo of the damage" hint="One JPG, PNG or WebP up to 5 MB.">
+            <Field
+              label={isHi ? 'क्षति का फ़ोटो' : 'Photo of the damage'}
+              hint={isHi ? '5 MB तक की एक JPG, PNG या WebP फ़ोटो।' : 'One JPG, PNG or WebP up to 5 MB.'}
+            >
               <input
                 required
                 type="file"
@@ -726,7 +776,9 @@ export default function Report() {
 
             <ErrorText error={save.error} />
             <div>
-              <Submit busy={save.isPending}>Submit report</Submit>
+              <Submit busy={save.isPending}>
+                {isHi ? 'रिपोर्ट जमा करें' : 'Submit report'}
+              </Submit>
             </div>
           </form>
           <section className="panel p-6 text-sm leading-relaxed text-muted">

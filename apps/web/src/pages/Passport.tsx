@@ -1,8 +1,9 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Shield } from 'lucide-react'
+import { ArrowLeft, FileDown, Shield } from 'lucide-react'
 import type { PublicHistory } from '@roadwatch/contracts'
 import { api } from '@/lib/session'
+import { useI18n } from '@/lib/i18n'
 import { Heading, Failure, Loading, Empty } from '@/components/Common'
 import { RoadPassportPanel } from '@/components/PassportPanel'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { dateTime } from '@/lib/utils'
 
 export default function Passport() {
   const { id } = useParams<{ id: string }>()
+  const { t, lang } = useI18n()
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['passport', id],
     enabled: Boolean(id),
@@ -19,18 +21,36 @@ export default function Passport() {
   return (
     <div className="grid gap-5">
       <Heading
-        title={data ? `Digital Road Passport · ${data.summary.road}` : 'Digital Road Passport'}
-        description="Public infrastructure transparency ledger protecting citizen PII and private inspection files."
+        title={
+          data
+            ? `${lang === 'hi' ? 'डिजिटल रोड पासपोर्ट' : 'Digital Road Passport'} · ${data.summary.road}`
+            : lang === 'hi'
+              ? 'डिजिटल रोड पासपोर्ट'
+              : 'Digital Road Passport'
+        }
+        description={
+          lang === 'hi'
+            ? 'नागरिक व्यक्तिगत पहचान और निजी साक्ष्य फ़ाइलों की सुरक्षा करते हुए सार्वजनिक पारदर्शिता रिकॉर्ड।'
+            : 'Public infrastructure transparency ledger protecting citizen PII and private inspection files.'
+        }
       >
         <div className="flex flex-wrap gap-2">
+          {id && (
+            <Button size="sm" className="max-w-full whitespace-normal h-auto py-1.5" asChild>
+              <a href={`/api/sites/${id}/report.pdf`} target="_blank" rel="noopener noreferrer">
+                <FileDown size={15} />
+                {t('download_public_pdf')}
+              </a>
+            </Button>
+          )}
           <Button variant="outline" size="sm" asChild>
             <Link to={id ? '/road-history?site=' + id : '/road-history'}>
               <ArrowLeft size={15} />
-              Full timeline view
+              {lang === 'hi' ? 'पूर्ण समयरेखा देखें' : 'Full timeline view'}
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link to="/live-map">Live Road Map</Link>
+            <Link to="/live-map">{t('live_map')}</Link>
           </Button>
         </div>
       </Heading>

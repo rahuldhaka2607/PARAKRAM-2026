@@ -6,6 +6,8 @@ import {
   Camera,
   ChevronDown,
   ClipboardList,
+  ExternalLink,
+  FileDown,
   FileText,
   FileUp,
   History,
@@ -35,7 +37,7 @@ import {
   type User,
 } from '@roadwatch/contracts'
 import { api, useSession, useAction } from '@/lib/session'
-import { workTitle } from '@/lib/navigation'
+import { useI18n } from '@/lib/i18n'
 import { filterQueryString, filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
 import { dateTime } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -306,12 +308,14 @@ function buildComparablePhotos(item: CaseRecord): ComparablePhoto[] {
 
 function Detail({ item, user, data }: { item: CaseRecord; user: User; data: WorkData }) {
   const { role } = user
+  const { t, lang } = useI18n()
   const officer = role === 'MUNICIPAL_OFFICER'
   const canReviewReuse = ['INSPECTOR', 'MUNICIPAL_OFFICER', 'ADMINISTRATOR'].includes(role)
   const canChange = officer && ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'REWORK'].includes(item.status)
   const seeded = item.origin === 'seeded'
   const [showCompare, setShowCompare] = useState(false)
   const comparablePhotos = buildComparablePhotos(item)
+  const trackingCode = `RW-CASE-${item.id.slice(-8).toUpperCase()}`
   const duplicateOptions =
     item.siteReports ??
     data.cases
@@ -319,9 +323,13 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
       .flatMap((c) => c.reports.map((r) => ({ id: r.id, description: r.description, observedAt: r.observedAt })))
 
   return (
-    <div className="border-t border-line p-4 sm:p-6 grid gap-5 text-sm">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
+    <div className="border-t border-line p-4 sm:p-6 grid gap-5 text-sm min-w-0">
+      <div className="flex items-start justify-between gap-3 flex-wrap min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="tag font-mono">{trackingCode}</span>
+            <span className="tag font-mono">RW-{item.site.id.slice(-8).toUpperCase()}</span>
+          </div>
           <h3 className="font-semibold">
             {item.site.landmark || item.site.road}
             {item.site.direction ? ` · ${item.site.direction}` : ''}
@@ -346,7 +354,7 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-w-full min-w-0">
           {comparablePhotos.length >= 2 && (
             <Button
               type="button"
@@ -355,15 +363,39 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
               onClick={() => setShowCompare((v) => !v)}
             >
               <SplitSquareHorizontal size={15} />
-              {showCompare ? 'Hide photo comparison' : 'Compare photos'}
+              {showCompare
+                ? lang === 'hi'
+                  ? 'फ़ोटो तुलना छिपाएं'
+                  : 'Hide photo comparison'
+                : lang === 'hi'
+                  ? 'फ़ोटो की तुलना करें'
+                  : 'Compare photos'}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            className="max-w-full whitespace-normal h-auto py-1.5"
+            asChild
+          >
+            <a href={`/api/cases/${item.id}/report.pdf`} target="_blank" rel="noopener noreferrer">
+              <FileDown size={14} />
+              {t('download_case_pdf')}
+            </a>
+          </Button>
+          <Link
+            to={'/track?q=' + encodeURIComponent(item.id)}
+            className="flex gap-1 items-center text-link font-medium text-xs"
+          >
+            <ExternalLink size={14} />
+            {t('track_publicly')}
+          </Link>
           <Link
             to={'/road-history?site=' + item.site.id}
             className="flex gap-1 items-center text-link font-medium"
           >
             <History size={16} />
-            Road history
+            {t('nav_road_history')}
           </Link>
         </div>
       </div>
@@ -1016,6 +1048,7 @@ function CitizenVerificationSection({
 
 export default function Cases({ verification = false }: { verification?: boolean }) {
   const user = useSession().data!
+  const { t, lang, workTitleLabel, statusLabel, severityLabel, categoryLabel } = useI18n()
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
   const { data, isPending, isError, refetch } = useCases(user.id, verification ? undefined : filters)
@@ -1032,31 +1065,39 @@ export default function Cases({ verification = false }: { verification?: boolean
   const cities = [...new Set((data?.cases ?? []).map((c) => c.site.city))].sort()
   const filtered = items
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 min-w-0">
       <Heading
-        title={verification ? 'Repair Verification' : workTitle(user.role)}
+        title={verification ? t('nav_repair_verification') : workTitleLabel(user.role)}
         description={
           verification
             ? verifyCitizen
-              ? 'Check approved repairs on your complaints. Your feedback is recorded separately.'
-              : 'Compare photos before approving a claim or requesting rework.'
+              ? lang === 'hi'
+                ? 'अपनी शिकायतों पर स्वीकृत मरम्मत की जांच करें। आपकी प्रतिक्रिया अलग से दर्ज होती है।'
+                : 'Check approved repairs on your complaints. Your feedback is recorded separately.'
+              : lang === 'hi'
+                ? 'दावे को स्वीकृत करने या पुनः कार्य का अनुरोध करने से पहले फ़ोटो की तुलना करें।'
+                : 'Compare photos before approving a claim or requesting rework.'
             : user.role === 'INSPECTOR'
-              ? 'Prioritised by early recurrence window, prior confirmed recurrences and waiting time.'
-              : 'Open a complaint to see its evidence, assignments and progress.'
+              ? lang === 'hi'
+                ? 'शीघ्र पुनरावृत्ति विंडो, पूर्व पुष्ट पुनरावृत्तियों और प्रतीक्षा समय के अनुसार क्रमबद्ध।'
+                : 'Prioritised by early recurrence window, prior confirmed recurrences and waiting time.'
+              : lang === 'hi'
+                ? 'साक्ष्य, आवंटन और प्रगति देखने के लिए शिकायत खोलें।'
+                : 'Open a complaint to see its evidence, assignments and progress.'
         }
       >
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link to={withFilters('/live-map', filters)}>
               <MapPinned />
-              Live Map
+              {t('live_map')}
             </Link>
           </Button>
           {verifyCitizen && (
             <Button asChild>
               <Link to="/report-damage">
                 <Camera />
-                Report Damage
+                {t('report_damage')}
               </Link>
             </Button>
           )}
@@ -1069,6 +1110,7 @@ export default function Cases({ verification = false }: { verification?: boolean
           onReset={() => setParams({})}
           cities={cities}
           contractors={isStaff ? data?.contractors : undefined}
+          advancedSearch
         />
       )}
       {isPending ? (
@@ -1076,7 +1118,7 @@ export default function Cases({ verification = false }: { verification?: boolean
       ) : isError ? (
         <Failure retry={refetch} />
       ) : (
-        <section className="panel">
+        <section className="panel min-w-0">
           <div className="panel-head flex-wrap">
             <h3>
               {filtered.length} {filtered.length === 1 ? 'complaint' : 'complaints'}
@@ -1116,20 +1158,25 @@ export default function Cases({ verification = false }: { verification?: boolean
             />
           ) : (
             filtered.map((item) => (
-              <article key={item.id} className="border-t border-line">
+              <article key={item.id} className="border-t border-line min-w-0">
                 <button
-                  className="w-full text-left p-4 sm:p-5 flex gap-3 items-center hover:bg-soft"
+                  className="w-full text-left p-4 sm:p-5 flex gap-3 items-center hover:bg-soft min-w-0"
                   onClick={() => setOpen(open === item.id ? undefined : item.id)}
                   aria-expanded={open === item.id}
                 >
-                  <div className="flex-1 flex items-center gap-3 justify-between flex-wrap">
+                  <div className="flex-1 min-w-0 flex items-center gap-3 justify-between flex-wrap">
                     <div className="min-w-0">
                       <h3 className="text-[15px] font-semibold">
                         {item.site.road}, {item.site.city}
                       </h3>
                       <p className="text-muted mt-1.5 text-[13px]">
-                        {item.category} · {dateTime(item.createdAt)}
-                        {item.origin === 'seeded' ? ' · Demo seed' : ''}
+                        {categoryLabel(item.category)} · {dateTime(item.createdAt)} ·{' '}
+                        <span className="font-mono">RW-CASE-{item.id.slice(-8).toUpperCase()}</span>
+                        {item.origin === 'seeded'
+                          ? lang === 'hi'
+                            ? ' · डेमो नमूना'
+                            : ' · Demo seed'
+                          : ''}
                       </p>
                       {item.priority && (
                         <p className="text-xs font-medium text-amber-800 dark:text-amber-300 mt-1">
@@ -1138,15 +1185,15 @@ export default function Cases({ verification = false }: { verification?: boolean
                       )}
                     </div>
                     <div className="flex flex-wrap gap-2 items-center">
-                      <span className="tag">{severityLabels[item.severity]}</span>
+                      <span className="tag">{severityLabel(item.severity)}</span>
                       {item.recurrenceAlerts.some((a) => a.status === 'PENDING_REVIEW') && (
                         <span className="tag !bg-amber-100 !text-amber-900 dark:!bg-amber-900/60 dark:!text-amber-200">
-                          Possible recurrence
+                          {lang === 'hi' ? 'संभावित पुनरावृत्ति' : 'Possible recurrence'}
                         </span>
                       )}
                       {item.recurrenceAlerts.some((a) => a.status === 'CONFIRMED') && (
                         <span className="tag !bg-red-100 !text-red-800 dark:!bg-red-900/60 dark:!text-red-200">
-                          Confirmed recurrence
+                          {lang === 'hi' ? 'पुष्ट पुनरावृत्ति' : 'Confirmed recurrence'}
                         </span>
                       )}
                       <span
@@ -1159,7 +1206,7 @@ export default function Cases({ verification = false }: { verification?: boolean
                               : '')
                         }
                       >
-                        {workLabels[item.status]}
+                        {statusLabel(item.status)}
                       </span>
                     </div>
                   </div>

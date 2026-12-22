@@ -53,21 +53,24 @@ export function Loading() {
   return (
     <div className="p-10 flex gap-2 items-center justify-center text-sm text-muted" role="status">
       <LoaderCircle size={18} className="animate-spin" />
-      Loading…
+      {typeof document !== 'undefined' && document.documentElement.lang === 'hi'
+        ? 'लोड हो रहा है…'
+        : 'Loading…'}
     </div>
   )
 }
 export function Failure({ retry }: { retry: () => void }) {
+  const hi = typeof document !== 'undefined' && document.documentElement.lang === 'hi'
   return (
     <div className="panel" role="alert">
       <Empty
         icon={<CloudOff />}
-        title="Couldn’t load road records"
-        description="Check your connection and try again."
+        title={hi ? 'सड़क रिकॉर्ड लोड नहीं हो सके' : 'Couldn’t load road records'}
+        description={hi ? 'अपना कनेक्शन जांचें और पुनः प्रयास करें।' : 'Check your connection and try again.'}
       >
         <Button size="sm" onClick={() => retry()}>
           <RefreshCw />
-          Retry
+          {hi ? 'पुनः प्रयास करें' : 'Retry'}
         </Button>
       </Empty>
     </div>

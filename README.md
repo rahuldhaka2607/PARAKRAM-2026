@@ -2,7 +2,7 @@
 
 ## RoadWatch AI
 
-**Every Repair Has a History.** Follow complaints, evidence, inspections, warranties and repairs at a persistent road location. Public visitors can use the [dashboard](http://localhost:3000/dashboard), [map](http://localhost:3000/live-map), [road history](http://localhost:3000/road-history) and shareable Digital Road Passports (`/roads/:id` with QR codes). Authenticated roles manage role-specific work queues, follow-up inspection schedules (`/inspections`), and the unified Accountability Dashboard (`/accountability`). See [PROGRESS.md](PROGRESS.md) for the current scope.
+**Every Repair Has a History.** Follow complaints, evidence, inspections, warranties and repairs at a persistent road location. Public visitors can use the [dashboard](http://localhost:3000/dashboard), [map](http://localhost:3000/live-map), [road history](http://localhost:3000/road-history), public [report tracking](http://localhost:3000/track), shareable Digital Road Passports (`/roads/:id` with QR codes & redacted PDF downloads), and bilingual English / हिन्दी UI switching. Authenticated roles manage role-specific work queues, categorized [notification centres](http://localhost:3000/notifications), follow-up inspection schedules (`/inspections`), and the unified Accountability Dashboard (`/accountability`). In `demo` mode, `/demo` provides a repeatable 7-step 18-day recurrence showcase without altering submitted records. See [PROGRESS.md](PROGRESS.md) for the current scope.
 
 ### Start locally
 
@@ -63,7 +63,9 @@ The development launcher, seed and administrator bootstrap refuse production mod
 | [Health](http://localhost:3000/api/health) | Database, storage and vision availability and active dataset |
 | [Dashboard API](http://localhost:3000/api/dashboard) | Counts and recent reports from PostgreSQL |
 | [Analytics API](http://localhost:3000/api/analytics/overview) | Road health scores, inspection risk breakdown, trends, expenditures and CSV export (`/api/analytics/export.csv`) |
-| [Sites API](http://localhost:3000/api/sites) | Locations and Digital Road Passports (`/api/sites/:id/passport`) for the current dataset |
+| [Sites API](http://localhost:3000/api/sites) | Locations, Digital Road Passports (`/api/sites/:id/passport`), and redacted public PDF dossiers (`/api/sites/:id/report.pdf`) |
+| [Public Track API](http://localhost:3000/api/track) | Sanitized public complaint tracking (`/track`) without reporter PII or private evidence |
+| [Guided Demo](http://localhost:3000/demo) | Repeatable development-only 7-step 18-day recurrence workflow (`DATASET=demo` only; rejected in production) |
 | `npm run build` | Generate Prisma client, compile contracts and API, type-check and bundle the web app |
 | `npm test` | Isolated PostgreSQL integration, configuration, authorisation and FastAPI checks |
 | `npm run test:e2e` | Chromium desktop and mobile checks with separate PostgreSQL, uploads and credentials on ports 3100, 4200, 8200 and 55434 |

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Loading } from '@/components/Common'
 import { pages } from '@/lib/navigation'
 import { ThemeProvider } from '@/lib/theme'
+import { LanguageProvider } from '@/lib/i18n'
 import { Protected, setAccount } from '@/lib/session'
 const Auth = lazy(() => import('@/pages/Auth'))
 const Report = lazy(() => import('@/pages/Report'))
@@ -18,6 +19,9 @@ const Passport = lazy(() => import('@/pages/Passport'))
 const Cases = lazy(() => import('@/pages/Cases'))
 const Inspections = lazy(() => import('@/pages/Inspections'))
 const Accountability = lazy(() => import('@/pages/Accountability'))
+const Track = lazy(() => import('@/pages/Track'))
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'))
+const DemoGuide = lazy(() => import('@/pages/DemoGuide'))
 const Admin = lazy(() => import('@/pages/Admin'))
 const Analytics = lazy(() => import('@/pages/Analytics'))
 
@@ -76,6 +80,16 @@ function App() {
           />
           <Route path="/road-history" element={<History />} />
           <Route path="/roads/:id" element={<Passport />} />
+          <Route path="/track" element={<Track />} />
+          <Route path="/demo" element={<DemoGuide />} />
+          <Route
+            path="/notifications"
+            element={
+              <Protected>
+                <NotificationsPage />
+              </Protected>
+            }
+          />
           <Route
             path="/inspections"
             element={
@@ -138,9 +152,11 @@ createRoot(document.getElementById('root')!).render(
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={client}>
         <ThemeProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <LanguageProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </LanguageProvider>
         </ThemeProvider>
       </QueryClientProvider>
     </MotionConfig>

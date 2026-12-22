@@ -97,7 +97,9 @@
 .tag {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
   color: var(--link);
   background: var(--soft);
   font-size: 12px;

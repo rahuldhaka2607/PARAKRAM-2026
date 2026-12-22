@@ -1,4 +1,3 @@
-import { workTitle } from '@/lib/navigation'
 import { useSession } from '@/lib/session'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Brand, Scene } from '@/components/Brand'
 import { Button } from '@/components/ui/button'
+import { LanguageSwitcher, useI18n } from '@/lib/i18n'
 import './home.css'
 
 const steps = [
@@ -62,6 +62,7 @@ const questions = [
 function Navigation() {
   const { data: user } = useSession()
   const [open, setOpen] = useState(false)
+  const { t, lang } = useI18n()
   return (
     <header className="landing-nav">
       <div className="frame flex items-center justify-between h-full">
@@ -73,25 +74,27 @@ function Navigation() {
           onClick={() => setOpen(false)}
         >
           <a className="current" aria-current="page" href="#top">
-            Home
+            {lang === 'hi' ? 'होम' : 'Home'}
           </a>
-          <a href="#features">Features</a>
-          <a href="#how-it-works">How it works</a>
-          <Link to="/live-map">Live Map</Link>
+          <a href="#features">{t('home_features')}</a>
+          <a href="#how-it-works">{t('home_how_it_works')}</a>
+          <Link to="/live-map">{t('live_map')}</Link>
+          <Link to="/track">{t('nav_track_report')}</Link>
           <Link className="mobile-login" to={user ? '/settings' : '/login'}>
-            {user ? 'My profile' : 'Log in'}
+            {user ? (lang === 'hi' ? 'मेरी प्रोफ़ाइल' : 'My profile') : t('login')}
           </Link>
         </nav>
-        <div className="flex items-center gap-2 sm:gap-5 lg:gap-7">
+        <div className="flex items-center gap-2 sm:gap-4 lg:gap-6">
+          <LanguageSwitcher compact />
           <Link
             className="desktop-login text-[15px] font-semibold hover:text-blue-600"
             to={user ? '/settings' : '/login'}
           >
-            {user ? 'My profile' : 'Log in'}
+            {user ? (lang === 'hi' ? 'मेरी प्रोफ़ाइल' : 'My profile') : t('login')}
           </Link>
           <Button asChild className="nav-dashboard">
             <Link to="/dashboard">
-              Dashboard <ArrowUpRight />
+              {t('nav_dashboard')} <ArrowUpRight />
             </Link>
           </Button>
           <Button
@@ -113,6 +116,7 @@ function Navigation() {
 export default function Home() {
   const { data: user } = useSession()
   const staff = user && user.role !== 'CITIZEN'
+  const { t, lang, workTitleLabel } = useI18n()
   return (
     <div className="landing" id="top">
       <Navigation />
@@ -128,35 +132,47 @@ export default function Home() {
           <div className="frame">
             <div className="hero-copy">
               <div className="eyebrow">
-                <Route size={17} strokeWidth={2.25} /> Road infrastructure intelligence
+                <Route size={17} strokeWidth={2.25} />{' '}
+                {lang === 'hi' ? 'सड़क अवसंरचना जवाबदेही मंच' : 'Road infrastructure intelligence'}
               </div>
-              <h1>
-                Every Repair <br />
-                Has a <span>History.</span>
-              </h1>
-              <p>
-                Report road damage, track repairs, and spot recurring issues across Indian cities.
-              </p>
+              {lang === 'hi' ? (
+                <h1>
+                  हर मरम्मत का <br />
+                  एक <span>इतिहास है।</span>
+                </h1>
+              ) : (
+                <h1>
+                  Every Repair <br />
+                  Has a <span>History.</span>
+                </h1>
+              )}
+              <p>{t('home_hero_sub')}</p>
               <div className="hero-actions">
                 <Button size="lg" asChild>
                   <Link to={staff ? '/my-reports' : '/report-damage'}>
                     {staff ? (
                       <>
                         <History />
-                        {workTitle(user.role)}
+                        {workTitleLabel(user.role)}
                       </>
                     ) : (
                       <>
                         <Camera />
-                        Report Road Damage
+                        {lang === 'hi' ? 'सड़क क्षति की रिपोर्ट करें' : 'Report Road Damage'}
                       </>
                     )}
                   </Link>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
+                  <Link to="/track">
+                    <History />
+                    {t('nav_track_report')}
+                  </Link>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
                   <Link to="/live-map">
                     <Map />
-                    Explore Live Map
+                    {lang === 'hi' ? 'लाइव मानचित्र देखें' : 'Explore Live Map'}
                   </Link>
                 </Button>
               </div>

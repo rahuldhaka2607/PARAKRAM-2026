@@ -26,7 +26,7 @@ export default function Accountability() {
   })
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 min-w-0">
       <Heading
         title="Accountability Dashboard"
         description="Unified role-scoped queue of early recurrences, potential warranty reviews, overdue inspections, repeatedly repaired sites, unverified claims, and audit history."
@@ -96,29 +96,29 @@ export default function Accountability() {
             ))}
           </div>
 
-          <section className="panel p-5 grid gap-3">
+          <section className="panel p-5 grid gap-3 min-w-0">
             <h3 className="font-semibold text-base flex items-center gap-2">
               <FileWarning size={17} className="text-amber-600" />
               Warranty review cases ({data.warrantyReviewCases.length})
             </h3>
             {data.warrantyReviewCases.length ? (
-              <div className="grid gap-2.5">
+              <div className="grid gap-2.5 min-w-0">
                 {data.warrantyReviewCases.map((w) => (
                   <div
                     key={w.repairId}
-                    className="rounded-xl border border-amber-300 bg-amber-50/75 dark:border-amber-800 dark:bg-amber-950/30 p-3.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3"
+                    className="rounded-xl border border-amber-300 bg-amber-50/75 dark:border-amber-800 dark:bg-amber-950/30 p-3.5 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3 min-w-0"
                   >
-                    <div className="grid gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <b>
+                    <div className="grid gap-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <b className="break-words">
                           {w.road}, {w.city}
                         </b>
-                        <span className="tag !bg-amber-200 !text-amber-950 dark:!bg-amber-900 dark:!text-amber-100">
+                        <span className="tag !bg-amber-200 !text-amber-950 dark:!bg-amber-900 dark:!text-amber-100 max-w-full whitespace-normal">
                           {w.notice}
                         </span>
-                        {w.contractRef && <span className="tag font-mono">{w.contractRef}</span>}
+                        {w.contractRef && <span className="tag font-mono break-all">{w.contractRef}</span>}
                       </div>
-                      <p className="text-xs text-muted">
+                      <p className="text-xs text-muted break-words">
                         Cycle #{w.cycleNumber} · Contractor: {w.contractorName ?? 'Recorded'} · Warranty
                         expires {dateTime(w.warrantyExpiresAt)} · Confirmed damage{' '}
                         {dateTime(w.confirmedAt)}
@@ -143,17 +143,17 @@ export default function Accountability() {
             )}
           </section>
 
-          <div className="grid xl:grid-cols-2 gap-5">
-            <section className="panel p-5 grid gap-3 content-start">
+          <div className="grid xl:grid-cols-2 gap-5 min-w-0">
+            <section className="panel p-5 grid gap-3 content-start min-w-0">
               <h3 className="font-semibold text-base flex items-center gap-2">
                 <Repeat2 size={17} className="text-red-600" />
                 Early recurrence alerts ({data.earlyRecurrenceAlerts.length})
               </h3>
               {data.earlyRecurrenceAlerts.length ? (
-                <ul className="divide-y divide-line text-xs sm:text-sm">
+                <ul className="divide-y divide-line text-xs sm:text-sm min-w-0">
                   {data.earlyRecurrenceAlerts.map((a) => (
-                    <li key={a.reportId} className="py-2.5 flex flex-wrap justify-between gap-2">
-                      <div>
+                    <li key={a.reportId} className="py-2.5 flex flex-wrap justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1 break-words">
                         <b>
                           {a.road}, {a.city}
                         </b>{' '}
@@ -203,16 +203,16 @@ export default function Accountability() {
               )}
             </section>
 
-            <section className="panel p-5 grid gap-3 content-start">
+            <section className="panel p-5 grid gap-3 content-start min-w-0">
               <h3 className="font-semibold text-base flex items-center gap-2">
                 <Wrench size={17} className="text-link" />
                 Repeatedly repaired locations ({data.repeatedlyRepairedLocations.length})
               </h3>
               {data.repeatedlyRepairedLocations.length ? (
-                <ul className="divide-y divide-line text-xs sm:text-sm">
+                <ul className="divide-y divide-line text-xs sm:text-sm min-w-0">
                   {data.repeatedlyRepairedLocations.map((r) => (
-                    <li key={r.siteId} className="py-2.5 flex flex-wrap justify-between items-center gap-2">
-                      <div>
+                    <li key={r.siteId} className="py-2.5 flex flex-wrap justify-between items-center gap-2 min-w-0">
+                      <div className="min-w-0 flex-1 break-words">
                         <b>
                           {r.road}, {r.city}
                         </b>
@@ -239,16 +239,16 @@ export default function Accountability() {
               )}
             </section>
 
-            <section className="panel p-5 grid gap-3 content-start">
+            <section className="panel p-5 grid gap-3 content-start min-w-0">
               <h3 className="font-semibold text-base flex items-center gap-2">
                 <ClipboardCheck size={17} className="text-violet-600" />
                 Unverified repair claims ({data.unverifiedRepairClaims.length})
               </h3>
               {data.unverifiedRepairClaims.length ? (
-                <ul className="divide-y divide-line text-xs sm:text-sm">
+                <ul className="divide-y divide-line text-xs sm:text-sm min-w-0">
                   {data.unverifiedRepairClaims.map((c) => (
-                    <li key={c.repairId} className="py-2.5 flex flex-wrap justify-between gap-2">
-                      <div>
+                    <li key={c.repairId} className="py-2.5 flex flex-wrap justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1 break-words">
                         <b>
                           {c.road}, {c.city}
                         </b>{' '}
@@ -271,13 +271,13 @@ export default function Accountability() {
             </section>
           </div>
 
-          <section className="panel p-5 grid gap-3">
+          <section className="panel p-5 grid gap-3 min-w-0">
             <h3 className="font-semibold text-base">Recent accountability audit history</h3>
             {data.auditHistory.length ? (
-              <ul className="divide-y divide-line text-xs">
+              <ul className="divide-y divide-line text-xs min-w-0">
                 {data.auditHistory.map((log) => (
-                  <li key={log.id} className="py-2 flex flex-wrap justify-between gap-2">
-                    <span>
+                  <li key={log.id} className="py-2 flex flex-wrap justify-between gap-2 min-w-0">
+                    <span className="min-w-0 flex-1 break-words">
                       <b className="text-ink">{log.action}</b> · {roleNames[log.actorRole]}
                       {log.road ? ` · ${log.road}, ${log.city}` : ''}
                       {log.details ? ` — ${log.details}` : ''}
