@@ -1,27 +1,62 @@
-import type { Express } from 'express'
+import type { Express, Request } from 'express'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { decisionSchema, reportSchema } from '@roadwatch/contracts'
+import {
+  decisionSchema,
+  reportReviewSchema,
+  reportSchema,
+  supportReportSchema,
+  type NearbyCandidate,
+  type PriorityInfo,
+  type RecurrenceAlertItem,
+  type User,
+} from '@roadwatch/contracts'
 import type { PrismaClient, Prisma, Role } from './generated/client.js'
 import type { Config } from './config.js'
 import { visibleCases, type Protect } from './auth.js'
-import { ensure } from './http.js'
+import { Problem, ensure } from './http.js'
 import { receive, storePhoto } from './evidence.js'
+import {
+  analyzeSiteMemory,
+  classifyPriorityBand,
+  comparePriority,
+  computeInterval,
+  findApplicableRepair,
+  haversineMetres,
+  sortApprovedRepairs,
+  thresholdsFromConfig,
+} from './recurrence.js'
 
 const staff = { id: true, name: true }
-const site = {
+const siteSelect = {
   id: true,
   city: true,
   road: true,
   landmark: true,
+  direction: true,
   latitude: true,
   longitude: true,
   origin: true,
 }
 const images = { select: { id: true } }
 const note = z.string().trim().min(3).max(1000)
+const nearbyQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lon: z.coerce.number().min(-180).max(180),
+  accuracy: z.coerce.number().min(0).max(5000).optional(),
+  category: z.string().trim().max(80).optional(),
+  direction: z.string().trim().max(80).optional(),
+  road: z.string().trim().max(100).optional(),
+  siteId: z.uuid().optional(),
+})
 const commands = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('officer'), officerId: z.uuid() }),
   z.strictObject({ action: z.literal('contractor'), contractorId: z.uuid() }),
+  z.strictObject({ action: z.literal('review'), notes: note }),
+  z.strictObject({
+    action: z.literal('start_repair'),
+    notes: z.string().trim().max(1000).optional(),
+  }),
   z.strictObject({
     action: z.literal('schedule'),
     inspectorId: z.uuid(),
@@ -33,12 +68,26 @@ const commands = z.discriminatedUnion('action', [
 const permissions: Record<z.infer<typeof commands>['action'], Role[]> = {
   officer: ['ADMINISTRATOR'],
   contractor: ['MUNICIPAL_OFFICER'],
+  review: ['MUNICIPAL_OFFICER'],
+  start_repair: ['MUNICIPAL_OFFICER'],
   schedule: ['MUNICIPAL_OFFICER'],
   inspect: ['INSPECTOR'],
   verify: ['INSPECTOR', 'CITIZEN'],
 }
+
+function normalizedText(value?: string | null) {
+  return (value ?? '').trim().toLowerCase()
+}
+
 export function installCases(app: Express, db: PrismaClient, config: Config, protect: Protect) {
   const dataset = config.DATASET
+  const publicWhere = dataset === 'live' ? { dataset, origin: 'submitted' as const } : { dataset }
+  const thresholds = thresholdsFromConfig(config)
+  const optionalUser = async (req: Request): Promise<User | null> => {
+    const reader = app.locals.readOptionalUser as ((r: Request) => Promise<User | null>) | undefined
+    return reader ? reader(req) : null
+  }
+
   // Keep related reads on the transaction's single PostgreSQL connection sequential.
   async function caseDetails(tx: Prisma.TransactionClient, id: string, officerId?: string) {
     const item = await tx.defect.findFirstOrThrow({
@@ -51,6 +100,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     })
     return { ...item, owners: reports.map((r) => r.reporterId) }
   }
+
   async function log(
     tx: Prisma.TransactionClient,
     actorId: string,
@@ -58,27 +108,298 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     action: string,
     message: string,
     recipients: (string | null | undefined)[],
+    details?: string,
+    targetId?: string,
   ) {
-    await tx.activityLog.create({ data: { actorId, defectId, action, dataset } })
+    await tx.activityLog.create({
+      data: { actorId, defectId, action, dataset, details, targetId },
+    })
     for (const userId of new Set(recipients))
       if (userId) await tx.notification.create({ data: { userId, dataset, defectId, message } })
   }
-  app.get('/api/sites/:id/history', async (req, res) => {
-    const id = z.uuid().parse(req.params.id)
-    const record = await db.roadSegment.findFirstOrThrow({
-      where: { id, dataset },
+
+  app.get('/api/sites/nearby', async (req, res) => {
+    const q = nearbyQuerySchema.parse(req.query)
+    const user = await optionalUser(req)
+    const baseRadiusMetres = config.NEARBY_RADIUS_M
+    const accuracyBoost = q.accuracy != null ? Math.min(Math.max(q.accuracy, 0), 35) : 0
+    const effectiveRadiusMetres = Math.min(baseRadiusMetres + accuracyBoost, 60)
+
+    const latSpan = (effectiveRadiusMetres + 30) / 111_320
+    const cosLat = Math.max(0.2, Math.cos((q.lat * Math.PI) / 180))
+    const lonSpan = latSpan / cosLat
+
+    const segments = await db.roadSegment.findMany({
+      where: {
+        ...publicWhere,
+        OR: [
+          {
+            latitude: { gte: q.lat - latSpan, lte: q.lat + latSpan },
+            longitude: { gte: q.lon - lonSpan, lte: q.lon + lonSpan },
+          },
+          ...(q.siteId ? [{ id: q.siteId }] : []),
+        ],
+      },
       select: {
-        ...site,
-        reports: { select: { origin: true, observedAt: true, status: true } },
-        repairs: { select: { origin: true, completedAt: true, status: true } },
+        ...siteSelect,
+        defects: {
+          where: { status: { not: 'REPAIRED' } },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            category: true,
+            status: true,
+            reports: {
+              where: { status: { in: ['PENDING', 'CONFIRMED'] } },
+              orderBy: { observedAt: 'asc' },
+              take: 1,
+              select: {
+                id: true,
+                description: true,
+                observedAt: true,
+                direction: true,
+                supports: { select: { userId: true } },
+              },
+            },
+          },
+        },
+        repairs: {
+          where: { status: 'APPROVED' },
+          orderBy: { completedAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            completedAt: true,
+            contractor: { select: { name: true } },
+          },
+        },
       },
     })
-    const { reports, repairs, ...road } = record
+
+    const now = new Date()
+    const inputDir = normalizedText(q.direction)
+    const inputRoad = normalizedText(q.road)
+    const inputCat = normalizedText(q.category)
+
+    const candidates: NearbyCandidate[] = []
+    for (const seg of segments) {
+      const distanceMetres = haversineMetres(q.lat, q.lon, seg.latitude, seg.longitude)
+      if (distanceMetres > effectiveRadiusMetres && seg.id !== q.siteId) continue
+
+      const segDir = normalizedText(seg.direction)
+      const directionConflict = Boolean(inputDir && segDir && inputDir !== segDir)
+      const reasons: string[] = [`${Math.round(distanceMetres)} m away`]
+      if (q.accuracy != null) reasons.push(`GPS ±${Math.round(q.accuracy)} m`)
+      if (inputRoad && normalizedText(seg.road) === inputRoad) reasons.push('Same road name')
+      if (inputDir && segDir && inputDir === segDir) reasons.push(`Same direction (${seg.direction})`)
+      if (directionConflict) reasons.push(`Different direction (${seg.direction})`)
+
+      let score = Math.max(0, 100 - distanceMetres * 2)
+      if (seg.id === q.siteId) score += 30
+      if (inputRoad && normalizedText(seg.road) === inputRoad) score += 20
+      if (directionConflict) score -= 45
+
+      const unresolvedDefects = seg.defects
+        .filter((d) => d.reports.length > 0)
+        .map((d) => {
+          const rep = d.reports[0]
+          if (inputCat && normalizedText(d.category) === inputCat) {
+            score += 25
+            reasons.push(`Matching category: ${d.category}`)
+          }
+          return {
+            defectId: d.id,
+            category: d.category,
+            status: d.status,
+            reportId: rep.id,
+            description: rep.description,
+            observedAt: rep.observedAt.toISOString(),
+            supportCount: rep.supports.length,
+            alreadySupported: user ? rep.supports.some((s) => s.userId === user.id) : false,
+            direction: rep.direction ?? seg.direction ?? null,
+          }
+        })
+
+      if (unresolvedDefects.length) reasons.push('Unresolved complaint active')
+
+      let recentApprovedRepair: NearbyCandidate['recentApprovedRepair'] = null
+      if (seg.repairs[0]) {
+        const rep = seg.repairs[0]
+        const interval = computeInterval(rep.completedAt, now)
+        const band = interval ? classifyPriorityBand(interval.elapsedDays, thresholds) : null
+        score += 15
+        reasons.push('Previous approved repair on record')
+        recentApprovedRepair = {
+          repairId: rep.id,
+          completedAt: rep.completedAt.toISOString(),
+          contractorName: rep.contractor?.name ?? null,
+          elapsedLabel: interval?.label ?? 'Recently repaired',
+          priorityLabel: band?.label ?? 'Recent repair',
+        }
+      }
+
+      const { defects: _, repairs: __, ...site } = seg
+      candidates.push({
+        site,
+        distanceMetres: Math.round(distanceMetres),
+        similarityScore: Math.round(score),
+        matchReasons: [...new Set(reasons)],
+        directionConflict,
+        unresolvedDefects,
+        recentApprovedRepair,
+      })
+    }
+
+    candidates.sort((a, b) => b.similarityScore - a.similarityScore || a.distanceMetres - b.distanceMetres)
+    const hasSimilarDamage = candidates.some(
+      (c) => !c.directionConflict && (c.unresolvedDefects.length > 0 || c.recentApprovedRepair !== null),
+    )
+
+    res.json({
+      baseRadiusMetres,
+      effectiveRadiusMetres,
+      hasSimilarDamage,
+      candidates,
+    })
+  })
+
+  app.get('/api/sites/:id/history', async (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const user = await optionalUser(req)
+    const record = await db.roadSegment.findFirstOrThrow({
+      where: { id, ...publicWhere },
+      select: {
+        ...siteSelect,
+        defects: {
+          where: publicWhere,
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            origin: true,
+            category: true,
+            status: true,
+            createdAt: true,
+            contractor: true,
+            inspections: {
+              select: {
+                id: true,
+                defectId: true,
+                scheduledAt: true,
+                inspectedAt: true,
+                findings: true,
+              },
+            },
+            logs: {
+              select: {
+                id: true,
+                defectId: true,
+                action: true,
+                targetId: true,
+                details: true,
+                createdAt: true,
+                actor: { select: { role: true } },
+              },
+            },
+          },
+        },
+        reports: {
+          where: publicWhere,
+          orderBy: { observedAt: 'asc' },
+          select: {
+            id: true,
+            origin: true,
+            defectId: true,
+            observedAt: true,
+            createdAt: true,
+            description: true,
+            gpsAccuracy: true,
+            direction: true,
+            status: true,
+            possibleRecurrence: true,
+            recurrenceStatus: true,
+            linkedRepairId: true,
+            duplicateOfId: true,
+            reviewedAt: true,
+            reviewNotes: true,
+            images,
+            supports: {
+              orderBy: { createdAt: 'asc' },
+              select: { id: true, notes: true, createdAt: true },
+            },
+          },
+        },
+        repairs: {
+          where: publicWhere,
+          orderBy: { completedAt: 'asc' },
+          select: {
+            id: true,
+            origin: true,
+            defectId: true,
+            startedAt: true,
+            completedAt: true,
+            createdAt: true,
+            notes: true,
+            status: true,
+            contractor: true,
+            images,
+            verifications: {
+              select: {
+                reviewerId: true,
+                role: true,
+                decision: true,
+                notes: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
+      },
+    })
+
+    let authorizedDefectIds = new Set<string>()
+    if (user) {
+      const visible = await db.defect.findMany({
+        where: { siteId: id, dataset, ...visibleCases(user) },
+        select: { id: true },
+      })
+      authorizedDefectIds = new Set(visible.map((d) => d.id))
+    }
+
+    const { defects, reports, repairs, ...road } = record
+    const inspections = defects.flatMap((d) => d.inspections)
+    const logs = defects.flatMap((d) =>
+      d.logs.map((l) => ({
+        id: l.id,
+        defectId: l.defectId,
+        action: l.action,
+        targetId: l.targetId,
+        details: l.details,
+        createdAt: l.createdAt,
+        actorRole: l.actor.role,
+      })),
+    )
+
+    const memory = analyzeSiteMemory({
+      site: road,
+      defects,
+      reports,
+      repairs,
+      inspections,
+      logs,
+      thresholds,
+      authorizedDefectIds,
+    })
+
     const events = [
       ...reports.map((r) => ({
         origin: r.origin,
         time: r.observedAt,
-        title: r.status === 'REJECTED' ? 'Report rejected' : 'Road damage reported',
+        title:
+          r.status === 'REJECTED'
+            ? 'Report rejected'
+            : r.status === 'DUPLICATE'
+              ? 'Duplicate report linked'
+              : 'Road damage reported',
       })),
       ...repairs.map((r) => ({
         origin: r.origin,
@@ -90,9 +411,18 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               ? 'Repair submitted · Rejected'
               : 'Repair submitted for review',
       })),
-    ]
-    res.json({ site: road, events: events.sort((a, b) => b.time.getTime() - a.time.getTime()) })
+    ].sort((a, b) => b.time.getTime() - a.time.getTime())
+
+    res.json({
+      site: road,
+      events,
+      summary: memory.summary,
+      cycles: memory.cycles,
+      recurrenceAlerts: memory.recurrenceAlerts,
+      timeline: memory.timeline,
+    })
   })
+
   app.get(
     '/api/cases',
     protect([], async (_req, res, user) => {
@@ -109,10 +439,29 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             origin: true,
             category: true,
             status: true,
-            site: { select: site },
+            site: { select: siteSelect },
             officer: { select: staff },
             contractor: true,
-            reports: { select: { id: true, description: true, observedAt: true, images } },
+            reports: {
+              orderBy: { observedAt: 'asc' },
+              select: {
+                id: true,
+                description: true,
+                observedAt: true,
+                status: true,
+                origin: true,
+                gpsAccuracy: true,
+                direction: true,
+                possibleRecurrence: true,
+                recurrenceStatus: true,
+                linkedRepairId: true,
+                duplicateOfId: true,
+                reviewedAt: true,
+                reviewNotes: true,
+                _count: { select: { supports: true } },
+                images,
+              },
+            },
             inspections: {
               orderBy: { scheduledAt: 'desc' },
               select: {
@@ -129,6 +478,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 id: true,
                 origin: true,
                 status: true,
+                startedAt: true,
                 completedAt: true,
                 notes: true,
                 contractor: true,
@@ -162,59 +512,268 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             })
           : [],
       ])
-      res.json({ cases, contractors, officers, inspectors })
+
+      const siteIds = [...new Set(cases.map((c) => c.site.id))]
+      const prioritiesByDefect = new Map<string, PriorityInfo>()
+      const alertsByDefect = new Map<string, RecurrenceAlertItem[]>()
+      const reportsBySite = new Map<
+        string,
+        { id: string; description: string; observedAt: string; status: string }[]
+      >()
+
+      if (siteIds.length) {
+        const siteRecords = await db.roadSegment.findMany({
+          where: { id: { in: siteIds }, dataset },
+          select: {
+            ...siteSelect,
+            defects: {
+              select: {
+                id: true,
+                origin: true,
+                category: true,
+                status: true,
+                createdAt: true,
+                contractor: true,
+              },
+            },
+            reports: {
+              orderBy: { observedAt: 'asc' },
+              select: {
+                id: true,
+                origin: true,
+                defectId: true,
+                observedAt: true,
+                createdAt: true,
+                description: true,
+                gpsAccuracy: true,
+                direction: true,
+                status: true,
+                possibleRecurrence: true,
+                recurrenceStatus: true,
+                linkedRepairId: true,
+                duplicateOfId: true,
+                reviewedAt: true,
+                reviewNotes: true,
+                images,
+                supports: { select: { id: true, notes: true, createdAt: true } },
+              },
+            },
+            repairs: {
+              orderBy: { completedAt: 'asc' },
+              select: {
+                id: true,
+                origin: true,
+                defectId: true,
+                startedAt: true,
+                completedAt: true,
+                createdAt: true,
+                notes: true,
+                status: true,
+                contractor: true,
+                images,
+                verifications: {
+                  select: {
+                    reviewerId: true,
+                    role: true,
+                    decision: true,
+                    notes: true,
+                    createdAt: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+        const authorizedDefectIds = new Set(cases.map((c) => c.id))
+        for (const s of siteRecords) {
+          reportsBySite.set(
+            s.id,
+            s.reports
+              .filter((r) => r.status === 'PENDING' || r.status === 'CONFIRMED')
+              .map((r) => ({
+                id: r.id,
+                description: r.description,
+                observedAt: r.observedAt.toISOString(),
+                status: r.status,
+              })),
+          )
+          const { defects: sd, reports: sr, repairs: srep, ...site } = s
+          const mem = analyzeSiteMemory({
+            site,
+            defects: sd,
+            reports: sr,
+            repairs: srep,
+            inspections: [],
+            logs: [],
+            thresholds,
+            authorizedDefectIds,
+          })
+          for (const [k, v] of mem.casePriorities) prioritiesByDefect.set(k, v)
+          for (const [k, v] of mem.caseAlerts) alertsByDefect.set(k, v)
+        }
+      }
+
+      const enriched = cases.map((c) => ({
+        ...c,
+        priority: prioritiesByDefect.get(c.id) ?? null,
+        recurrenceAlerts: alertsByDefect.get(c.id) ?? [],
+        ...(user.role === 'INSPECTOR' ? { siteReports: reportsBySite.get(c.site.id) ?? [] } : {}),
+        reports: c.reports.map(({ _count, ...r }) => ({
+          ...r,
+          supportCount: _count.supports,
+        })),
+      }))
+
+      if (user.role === 'INSPECTOR') {
+        enriched.sort((a, b) => comparePriority(a.priority, b.priority))
+      }
+
+      res.json({ cases: enriched, contractors, officers, inspectors })
     }),
   )
+
   app.post(
     '/api/reports',
     protect(['CITIZEN'], async (req, res, user) => {
       const { bytes, details } = await receive(req, res)
-      const { requestId, location, description, category } = reportSchema.parse(details)
+      const {
+        requestId,
+        location,
+        description,
+        category,
+        gpsAccuracy,
+        submissionMode,
+        targetDefectId,
+      } = reportSchema.parse(details)
       const where = { requestId, reporterId: user.id, dataset }
-      const select = { id: true, defectId: true, siteId: true }
+      const select = { id: true, defectId: true, siteId: true, possibleRecurrence: true }
       const prior = await db.report.findFirst({ where, select })
       if (prior) {
         res.json(prior)
         return
       }
       const receipt = await storePhoto(bytes, config, user.id, (photo) =>
-        db.$transaction(async (tx) => {
-          const origin = 'submitted' as const
-          const segment =
-            'siteId' in location
-              ? await tx.roadSegment.findFirstOrThrow({ where: { dataset, id: location.siteId } })
-              : await tx.roadSegment.create({ data: { ...location, origin, dataset } })
-          const officer =
-            (await tx.user.findFirst({
-              where: { role: 'MUNICIPAL_OFFICER', dataset, active: true, city: segment.city },
-              orderBy: { id: 'asc' },
-            })) ??
-            (await tx.user.findFirst({
-              where: { role: 'MUNICIPAL_OFFICER', dataset, active: true },
-              orderBy: { id: 'asc' },
-            }))
-          const defect = await tx.defect.create({
-            data: { siteId: segment.id, category, dataset, origin, officerId: officer?.id },
-          })
-          const report = await tx.report.create({
-            data: {
-              ...where,
-              siteId: segment.id,
-              defectId: defect.id,
-              description,
-              origin,
-              observedAt: new Date(),
-              photoKey: photo.storageKey,
-            },
-            select,
-          })
-          await tx.image.create({ data: { ...photo, reportId: report.id } })
-          await log(tx, user.id, defect.id, 'REPORT', 'New complaint on ' + segment.road, [
-            user.id,
-            officer?.id,
-          ])
-          return report
-        }),
+        db.$transaction(
+          async (tx) => {
+            const origin = 'submitted' as const
+            const now = new Date()
+            let segment
+            let defect
+
+            if (submissionMode === 'additional' && targetDefectId) {
+              const existingDefect = await tx.defect.findFirstOrThrow({
+                where: { id: targetDefectId, dataset },
+                include: { site: true },
+              })
+              ensure(
+                existingDefect.status !== 'REPAIRED',
+                409,
+                'This complaint has already been repaired. Submit a new report if damage returned.',
+              )
+              segment = existingDefect.site
+              defect = existingDefect
+            } else {
+              segment =
+                'siteId' in location
+                  ? await tx.roadSegment.findFirstOrThrow({ where: { dataset, id: location.siteId } })
+                  : await tx.roadSegment.create({
+                      data: {
+                        city: location.city,
+                        road: location.road,
+                        landmark: location.landmark || null,
+                        direction: location.direction || null,
+                        latitude: location.latitude,
+                        longitude: location.longitude,
+                        origin,
+                        dataset,
+                      },
+                    })
+              const officer =
+                (await tx.user.findFirst({
+                  where: { role: 'MUNICIPAL_OFFICER', dataset, active: true, city: segment.city },
+                  orderBy: { id: 'asc' },
+                })) ??
+                (await tx.user.findFirst({
+                  where: { role: 'MUNICIPAL_OFFICER', dataset, active: true },
+                  orderBy: { id: 'asc' },
+                }))
+              defect = await tx.defect.create({
+                data: { siteId: segment.id, category, dataset, origin, officerId: officer?.id },
+              })
+            }
+
+            const priorApprovedRepairs = sortApprovedRepairs(
+              await tx.repair.findMany({
+                where: { siteId: segment.id, dataset, status: 'APPROVED' },
+                select: { id: true, completedAt: true, createdAt: true },
+              }),
+            )
+            const applicable = findApplicableRepair(priorApprovedRepairs, now)
+            const isAdditionalOnExisting = submissionMode === 'additional' && Boolean(targetDefectId)
+            const possibleRecurrence = Boolean(applicable && !isAdditionalOnExisting)
+
+            const report = await tx.report.create({
+              data: {
+                ...where,
+                siteId: segment.id,
+                defectId: defect.id,
+                description,
+                gpsAccuracy: gpsAccuracy ?? null,
+                direction: ('direction' in location ? location.direction : undefined) || segment.direction || null,
+                origin,
+                observedAt: now,
+                photoKey: photo.storageKey,
+                possibleRecurrence,
+                recurrenceStatus: possibleRecurrence ? 'PENDING_REVIEW' : 'NONE',
+                linkedRepairId: possibleRecurrence ? applicable!.repair.id : null,
+              },
+              select,
+            })
+
+            await tx.image.create({ data: { ...photo, reportId: report.id } })
+
+            if (isAdditionalOnExisting) {
+              await tx.defect.update({ where: { id: defect.id }, data: { updatedAt: now } })
+              await log(
+                tx,
+                user.id,
+                defect.id,
+                'ADD_EVIDENCE',
+                'Additional evidence added on ' + segment.road,
+                [user.id, defect.officerId],
+                description,
+                report.id,
+              )
+            } else {
+              await log(tx, user.id, defect.id, 'REPORT', 'New complaint on ' + segment.road, [
+                user.id,
+                defect.officerId,
+              ])
+            }
+
+            if (possibleRecurrence && applicable) {
+              const interval = computeInterval(applicable.repair.completedAt, now)
+              const band = interval ? classifyPriorityBand(interval.elapsedDays, thresholds) : null
+              const inspectors = await tx.user.findMany({
+                where: { dataset, role: 'INSPECTOR', active: true },
+                select: { id: true },
+              })
+              await log(
+                tx,
+                user.id,
+                defect.id,
+                'POSSIBLE_RECURRENCE',
+                `Possible ${band?.label.toLowerCase() ?? 'recurrence'} reported on ${segment.road} (${interval?.label ?? 'after repair'})`,
+                inspectors.map((i) => i.id),
+                undefined,
+                report.id,
+              )
+            }
+
+            return report
+          },
+          { isolationLevel: 'Serializable' },
+        ),
       ).catch(async (err) => {
         if (err.code === 'P2002') {
           const existing = await db.report.findFirst({ where, select })
@@ -225,6 +784,200 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       res.status(201).json(receipt)
     }),
   )
+
+  app.post(
+    '/api/reports/:id/support',
+    protect(['CITIZEN'], async (req, res, user) => {
+      const reportId = z.uuid().parse(req.params.id)
+      const { notes } = supportReportSchema.parse(req.body ?? {})
+      const support = await db.$transaction(
+        async (tx) => {
+          const target = await tx.report.findFirstOrThrow({
+            where: { id: reportId, dataset },
+            include: {
+              site: { select: { road: true } },
+              defect: { select: { id: true, officerId: true, status: true } },
+            },
+          })
+          ensure(
+            target.status === 'PENDING' || target.status === 'CONFIRMED',
+            409,
+            'Only active complaints can be supported.',
+          )
+          const existing = await tx.reportSupport.findUnique({
+            where: { reportId_userId: { reportId, userId: user.id } },
+          })
+          if (existing) {
+            throw new Problem(409, 'You have already supported this report.')
+          }
+          const created = await tx.reportSupport.create({
+            data: {
+              id: randomUUID(),
+              dataset,
+              reportId,
+              userId: user.id,
+              notes: notes || null,
+            },
+          })
+          if (target.defect) {
+            await log(
+              tx,
+              user.id,
+              target.defect.id,
+              'SUPPORT_REPORT',
+              'Citizen supported complaint on ' + target.site.road,
+              [target.defect.officerId],
+              notes || undefined,
+              reportId,
+            )
+          }
+          const supportCount = await tx.reportSupport.count({ where: { reportId, dataset } })
+          return {
+            id: created.id,
+            reportId,
+            defectId: target.defectId,
+            siteId: target.siteId,
+            supportCount,
+          }
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      res.status(201).json(support)
+    }),
+  )
+
+  app.post(
+    '/api/reports/:id/review',
+    protect(['INSPECTOR'], async (req, res, user) => {
+      const reportId = z.uuid().parse(req.params.id)
+      const { outcome, notes, duplicateOfId } = reportReviewSchema.parse(req.body)
+      const result = await db.$transaction(
+        async (tx) => {
+          const target = await tx.report.findFirstOrThrow({
+            where: { id: reportId, dataset },
+            include: { site: { select: { road: true } } },
+          })
+          ensure(target.reviewedAt === null, 409, 'This observation has already been reviewed.')
+
+          const now = new Date()
+          let nextStatus = target.status
+          let nextRecurrence = target.recurrenceStatus
+          let nextPossible = target.possibleRecurrence
+          let nextLinkedRepairId = target.linkedRepairId
+          let nextDuplicateOfId: string | null = null
+          let logAction = 'INSPECTOR_REVIEW'
+          let logMessage = 'Observation reviewed on ' + target.site.road
+
+          if (outcome === 'CONFIRM_RECURRENCE') {
+            const approvedRepairs = sortApprovedRepairs(
+              await tx.repair.findMany({
+                where: { siteId: target.siteId, dataset, status: 'APPROVED' },
+                select: { id: true, completedAt: true, createdAt: true },
+              }),
+            )
+            const applicable = findApplicableRepair(approvedRepairs, target.observedAt)
+            ensure(
+              applicable,
+              409,
+              'No prior approved repair exists before this observation date.',
+            )
+            const interval = computeInterval(applicable.repair.completedAt, target.observedAt)
+            nextStatus = 'CONFIRMED'
+            nextRecurrence = 'CONFIRMED'
+            nextPossible = true
+            nextLinkedRepairId = applicable.repair.id
+            logAction = 'CONFIRM_RECURRENCE'
+            logMessage = `Recurring damage confirmed on ${target.site.road} (${interval?.label ?? 'after repair'}, Cycle #${applicable.cycleNumber})`
+          } else if (outcome === 'CONFIRM_DAMAGE') {
+            nextStatus = 'CONFIRMED'
+            nextRecurrence = 'NONE'
+            nextPossible = false
+            nextLinkedRepairId = null
+            logAction = 'CONFIRM_DAMAGE'
+            logMessage = 'Damage observation confirmed on ' + target.site.road
+          } else if (outcome === 'MARK_DUPLICATE') {
+            ensure(duplicateOfId && duplicateOfId !== reportId, 400, 'Choose another report as original.')
+            const original = await tx.report.findFirst({
+              where: { id: duplicateOfId, dataset, siteId: target.siteId },
+              select: { id: true, status: true },
+            })
+            ensure(
+              original && original.status !== 'DUPLICATE' && original.status !== 'REJECTED',
+              409,
+              'Choose an active original report on this road segment.',
+            )
+            nextStatus = 'DUPLICATE'
+            nextRecurrence = 'NONE'
+            nextPossible = false
+            nextLinkedRepairId = null
+            nextDuplicateOfId = original.id
+            logAction = 'MARK_DUPLICATE'
+            logMessage = 'Duplicate observation linked on ' + target.site.road
+          } else if (outcome === 'MARK_UNRELATED') {
+            nextStatus = 'CONFIRMED'
+            nextRecurrence = 'UNRELATED'
+            nextPossible = false
+            nextLinkedRepairId = null
+            logAction = 'MARK_UNRELATED'
+            logMessage = 'Observation classified as unrelated defect on ' + target.site.road
+          } else {
+            nextStatus = 'REJECTED'
+            nextRecurrence = 'REJECTED'
+            nextPossible = false
+            nextLinkedRepairId = null
+            logAction = 'REJECT_REPORT'
+            logMessage = 'Observation rejected on ' + target.site.road
+          }
+
+          const claim = await tx.report.updateMany({
+            where: { id: reportId, dataset, reviewedAt: null },
+            data: {
+              status: nextStatus,
+              recurrenceStatus: nextRecurrence,
+              possibleRecurrence: nextPossible,
+              linkedRepairId: nextLinkedRepairId,
+              duplicateOfId: nextDuplicateOfId,
+              reviewedById: user.id,
+              reviewedAt: now,
+              reviewNotes: notes,
+            },
+          })
+          ensure(claim.count === 1, 409, 'This observation has already been reviewed.')
+
+          const defect = target.defectId
+            ? await tx.defect.findFirst({
+                where: { id: target.defectId, dataset },
+                select: { id: true, officerId: true },
+              })
+            : null
+          if (defect) {
+            await log(
+              tx,
+              user.id,
+              defect.id,
+              logAction,
+              logMessage,
+              [target.reporterId, defect.officerId],
+              notes,
+              reportId,
+            )
+          }
+
+          return {
+            id: reportId,
+            status: nextStatus,
+            recurrenceStatus: nextRecurrence,
+            linkedRepairId: nextLinkedRepairId,
+            duplicateOfId: nextDuplicateOfId,
+            reviewedAt: now.toISOString(),
+          }
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      res.json(result)
+    }),
+  )
+
   app.post(
     '/api/cases/:id/repairs',
     protect(['MUNICIPAL_OFFICER'], async (req, res, user) => {
@@ -242,10 +995,25 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 select: { id: true },
               }))
             ensure(
-              contractor && ['ASSIGNED', 'REWORK'].includes(item.status),
+              contractor && ['ASSIGNED', 'IN_PROGRESS', 'REWORK'].includes(item.status),
               409,
               'Assign an active contractor before submitting evidence.',
             )
+            const lastRepair = await tx.repair.findFirst({
+              where: { defectId: id, dataset },
+              orderBy: { createdAt: 'desc' },
+              select: { createdAt: true },
+            })
+            const startedLog = await tx.activityLog.findFirst({
+              where: {
+                defectId: id,
+                dataset,
+                action: 'REPAIR_STARTED',
+                ...(lastRepair ? { createdAt: { gt: lastRepair.createdAt } } : {}),
+              },
+              orderBy: { createdAt: 'asc' },
+              select: { createdAt: true },
+            })
             const row = await tx.repair.create({
               data: {
                 siteId: item.siteId,
@@ -255,6 +1023,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 officerId: user.id,
                 contractorId: contractor.id,
                 notes,
+                startedAt: startedLog?.createdAt ?? null,
                 completedAt: new Date(),
                 photoKey: photo.storageKey,
               },
@@ -278,6 +1047,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       res.status(201).json(repair)
     }),
   )
+
   app.post(
     '/api/cases/:id/actions',
     protect([], async (req, res, user) => {
@@ -311,6 +1081,18 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               ])
               break
             }
+            case 'review': {
+              await log(
+                tx,
+                user.id,
+                id,
+                'OFFICER_REVIEW',
+                'Officer reviewed complaint on ' + road,
+                owners,
+                input.notes,
+              )
+              break
+            }
             case 'contractor': {
               ensure(
                 !['REPAIRED', 'AWAITING_REVIEW'].includes(item.status),
@@ -318,7 +1100,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 'This complaint is already submitted or completed.',
               )
               const { contractorId } = input
-              await tx.contractor.findFirstOrThrow({
+              const firm = await tx.contractor.findFirstOrThrow({
                 where: { id: contractorId, dataset, active: true },
               })
               await tx.defect.update({ where: { id }, data: { contractorId, status: 'ASSIGNED' } })
@@ -333,6 +1115,25 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 'ASSIGN_CONTRACTOR',
                 'Contractor assigned on ' + road,
                 owners,
+                firm.name,
+              )
+              break
+            }
+            case 'start_repair': {
+              ensure(
+                item.contractorId && ['ASSIGNED', 'REWORK'].includes(item.status),
+                409,
+                'Assign a contractor before marking repair work started.',
+              )
+              await tx.defect.update({ where: { id }, data: { status: 'IN_PROGRESS' } })
+              await log(
+                tx,
+                user.id,
+                id,
+                'REPAIR_STARTED',
+                'Repair work started on ' + road,
+                owners,
+                input.notes || undefined,
               )
               break
             }

@@ -2,6 +2,24 @@ import { z } from 'zod'
 
 export const dataset = z.enum(['live', 'demo'])
 export const origin = z.enum(['seeded', 'submitted'])
+export const reportStatuses = z.enum(['PENDING', 'CONFIRMED', 'REJECTED', 'DUPLICATE'])
+export const recurrenceStatuses = z.enum([
+  'NONE',
+  'PENDING_REVIEW',
+  'CONFIRMED',
+  'UNRELATED',
+  'REJECTED',
+])
+export type RecurrenceStatus = z.infer<typeof recurrenceStatuses>
+export const priorityBands = z.enum([
+  'VERY_EARLY',
+  'EARLY',
+  'MODERATE',
+  'LONG_TERM',
+  'BASELINE',
+])
+export type PriorityBand = z.infer<typeof priorityBands>
+
 export const dashboardSchema = z.object({
   dataset,
   reports: z.int().nonnegative(),
@@ -13,7 +31,7 @@ export const dashboardSchema = z.object({
       id: z.uuid(),
       origin,
       observedAt: z.iso.datetime(),
-      status: z.enum(['PENDING', 'CONFIRMED', 'REJECTED', 'DUPLICATE']),
+      status: reportStatuses,
       site: z.object({ road: z.string(), city: z.string() }),
     }),
   ),
@@ -26,6 +44,7 @@ export const sitesSchema = z.object({
       road: z.string(),
       city: z.string(),
       landmark: z.string().nullable(),
+      direction: z.string().nullable().optional(),
       latitude: z.number().min(-90).max(90),
       longitude: z.number().min(-180).max(180),
       origin,
@@ -96,19 +115,65 @@ export const categories = [
   'Broken edge',
   'Other',
 ] as const
+
 export const locationSchema = z.strictObject({
   city: nameSchema,
   road: nameSchema,
   landmark: z.string().trim().max(150),
+  direction: z.string().trim().max(80).optional(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
 })
-export const reportSchema = z.strictObject({
-  requestId: z.uuid(),
-  category: z.enum(categories),
-  description: z.string().trim().min(10).max(1000),
-  location: z.union([locationSchema, z.strictObject({ siteId: z.uuid() })]),
+export const submissionModes = z.enum(['new', 'additional', 'distinct'])
+export const reportSchema = z
+  .strictObject({
+    requestId: z.uuid(),
+    category: z.enum(categories),
+    description: z.string().trim().min(10).max(1000),
+    gpsAccuracy: z.number().min(0).max(5000).optional(),
+    submissionMode: submissionModes.optional(),
+    targetDefectId: z.uuid().optional(),
+    location: z.union([
+      locationSchema,
+      z.strictObject({ siteId: z.uuid(), direction: z.string().trim().max(80).optional() }),
+    ]),
+  })
+  .superRefine((value, ctx) => {
+    if (value.submissionMode === 'additional' && !value.targetDefectId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Select the existing complaint when adding additional evidence.',
+        path: ['targetDefectId'],
+      })
+    }
+  })
+export const supportReportSchema = z.strictObject({
+  notes: z.string().trim().max(500).optional(),
 })
+export const reviewOutcomes = z.enum([
+  'CONFIRM_DAMAGE',
+  'CONFIRM_RECURRENCE',
+  'MARK_DUPLICATE',
+  'MARK_UNRELATED',
+  'REJECT_REPORT',
+])
+export type ReviewOutcome = z.infer<typeof reviewOutcomes>
+export const reportReviewSchema = z
+  .strictObject({
+    outcome: reviewOutcomes,
+    notes: z.string().trim().min(3).max(1000),
+    duplicateOfId: z.uuid().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.outcome === 'MARK_DUPLICATE' && !value.duplicateOfId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Choose the original report when marking a duplicate.',
+        path: ['duplicateOfId'],
+      })
+    }
+  })
+
 export const decisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'REJECT']),
   notes: z.string().trim().min(3).max(1000),
@@ -117,9 +182,17 @@ export const contractorSchema = z.strictObject({ name: nameSchema, city: nameSch
 export const workLabels = {
   OPEN: 'Open',
   ASSIGNED: 'Assigned',
+  IN_PROGRESS: 'Repair started',
   AWAITING_REVIEW: 'Awaiting review',
   REWORK: 'Rework needed',
   REPAIRED: 'Repaired',
+} as const
+export const recurrenceLabels: Record<RecurrenceStatus, string> = {
+  NONE: 'Standard observation',
+  PENDING_REVIEW: 'Possible recurrence · Pending inspection',
+  CONFIRMED: 'Confirmed recurrence',
+  UNRELATED: 'Unrelated nearby damage',
+  REJECTED: 'Rejected observation',
 }
 export type Site = z.infer<typeof sitesSchema>['sites'][number]
 export type Contractor = {
@@ -130,6 +203,54 @@ export type Contractor = {
   origin: 'seeded' | 'submitted'
 }
 export type Staff = Pick<User, 'id' | 'name'>
+export type PriorityInfo = {
+  band: PriorityBand
+  label: string
+  rank: number
+  reason: string
+  elapsedDays: number | null
+  elapsedHours: number | null
+  priorConfirmedRecurrences: number
+}
+export type RecurrenceAlertItem = {
+  reportId: string
+  defectId: string | null
+  repairId: string
+  cycleNumber: number
+  status: 'PENDING_REVIEW' | 'CONFIRMED'
+  previousRepairDate: string
+  newObservationDate: string
+  elapsedDays: number
+  elapsedHours: number
+  durationLabel: string
+  priorityBand: PriorityBand
+  priorityLabel: string
+  priorityReason: string
+  previousContractor: Contractor | null
+  hasPreviousEvidence: boolean
+  hasCurrentEvidence: boolean
+  previousEvidenceImageId: string | null
+  currentEvidenceImageId: string | null
+  reviewNotes: string | null
+  reviewedAt: string | null
+}
+export type CaseReportItem = {
+  id: string
+  description: string
+  observedAt: string
+  status: z.infer<typeof reportStatuses>
+  origin: 'seeded' | 'submitted'
+  gpsAccuracy: number | null
+  direction: string | null
+  possibleRecurrence: boolean
+  recurrenceStatus: RecurrenceStatus
+  linkedRepairId: string | null
+  duplicateOfId: string | null
+  reviewedAt: string | null
+  reviewNotes: string | null
+  supportCount: number
+  images: { id: string }[]
+}
 export type CaseRecord = {
   id: string
   category: string
@@ -139,10 +260,14 @@ export type CaseRecord = {
   site: Site
   officer: Staff | null
   contractor: Contractor | null
-  reports: { id: string; description: string; observedAt: string; images: { id: string }[] }[]
+  priority: PriorityInfo | null
+  recurrenceAlerts: RecurrenceAlertItem[]
+  siteReports?: { id: string; description: string; observedAt: string; status: string }[]
+  reports: CaseReportItem[]
   repairs: {
     id: string
     origin: 'seeded' | 'submitted'
+    startedAt: string | null
     completedAt: string
     notes: string
     status: 'APPROVED' | 'REJECTED' | 'SUBMITTED'
@@ -170,7 +295,113 @@ export type WorkData = {
   inspectors: Staff[]
   officers: Staff[]
 }
+export type RepairCycleSummary = {
+  cycleNumber: number
+  repairId: string
+  origin: 'seeded' | 'submitted'
+  completedAt: string
+  startedAt: string | null
+  contractor: Contractor | null
+  notes: string
+  status: 'NO_RECURRENCE_RECORDED' | 'UNDER_OBSERVATION' | 'PENDING_OBSERVATION' | 'RECURRENCE_CONFIRMED'
+  recurrenceCount: 0 | 1
+  firstObservedAt: string | null
+  observationWindowEnd: string | null
+  elapsedDays: number | null
+  elapsedHours: number | null
+  durationLabel: string | null
+  priorityBand: PriorityBand | null
+  priorityLabel: string | null
+  confirmedReportId: string | null
+}
+export type TimelineEventKind =
+  | 'INITIAL_COMPLAINT'
+  | 'LINKED_COMPLAINT'
+  | 'OFFICER_REVIEW'
+  | 'CONTRACTOR_ASSIGNMENT'
+  | 'REPAIR_STARTED'
+  | 'COMPLETION_EVIDENCE'
+  | 'INSPECTION_RESULT'
+  | 'CITIZEN_FEEDBACK'
+  | 'RECURRENCE_OBSERVATION'
+  | 'RECURRENCE_CONFIRMATION'
+  | 'SUBSEQUENT_REPAIR'
+export type TimelineEvent = {
+  id: string
+  kind: TimelineEventKind
+  time: string
+  title: string
+  status: string
+  role: string
+  origin: 'seeded' | 'submitted'
+  details: string | null
+  defectId: string | null
+  cycleNumber: number | null
+  hasEvidence: boolean
+  evidenceImageId: string | null
+}
+export type RoadIdentitySummary = {
+  id: string
+  road: string
+  landmark: string | null
+  direction: string | null
+  city: string
+  latitude: number
+  longitude: number
+  origin: 'seeded' | 'submitted'
+  firstReportedAt: string | null
+  totalComplaints: number
+  uniqueDefectCount: number
+  confirmedRecurringCount: number
+  pendingRecurrenceCount: number
+  approvedRepairCount: number
+  currentCondition: string
+  priority: PriorityInfo | null
+  contractors: Contractor[]
+  inspections: {
+    id: string
+    scheduledAt: string
+    inspectedAt: string | null
+    findings: string | null
+    defectId: string
+  }[]
+}
 export type PublicHistory = {
   site: Site
   events: { time: string; title: string; origin: 'seeded' | 'submitted' }[]
+  summary: RoadIdentitySummary
+  cycles: RepairCycleSummary[]
+  recurrenceAlerts: RecurrenceAlertItem[]
+  timeline: TimelineEvent[]
+}
+export type NearbyCandidate = {
+  site: Site
+  distanceMetres: number
+  similarityScore: number
+  matchReasons: string[]
+  directionConflict: boolean
+  unresolvedDefects: {
+    defectId: string
+    category: string
+    status: keyof typeof workLabels
+    reportId: string
+    description: string
+    observedAt: string
+    supportCount: number
+    alreadySupported: boolean
+    direction: string | null
+  }[]
+  recentApprovedRepair: {
+    repairId: string
+    completedAt: string
+    contractorName: string | null
+    elapsedLabel: string
+    priorityLabel: string
+  } | null
+}
+export type NearbyResponse = {
+  baseRadiusMetres: number
+  effectiveRadiusMetres: number
+  hasSimilarDamage: boolean
+  candidates: NearbyCandidate[]
 }

@@ -33,17 +33,28 @@ type Handler = (req: Request, res: Response, user: User) => Promise<void>
 export function visibleCases(user: User): Prisma.DefectWhereInput {
   switch (user.role) {
     case 'CITIZEN':
-      return { reports: { some: { reporterId: user.id } } }
+      return {
+        OR: [
+          { reports: { some: { reporterId: user.id } } },
+          { reports: { some: { supports: { some: { userId: user.id } } } } },
+        ],
+      }
     case 'MUNICIPAL_OFFICER':
       return { officerId: user.id }
     case 'INSPECTOR':
       return {
-        OR: [{ inspections: { some: { inspectorId: user.id } } }, { repairs: { some: {} } }],
+        OR: [
+          { inspections: { some: { inspectorId: user.id } } },
+          { repairs: { some: {} } },
+          { reports: { some: { possibleRecurrence: true } } },
+        ],
       }
     case 'ADMINISTRATOR':
       return {}
   }
 }
+
+export type OptionalUser = (req: Request) => Promise<User | null>
 
 export function installAuth(app: Express, db: PrismaClient, config: Config) {
   const dataset = config.DATASET
@@ -205,6 +216,8 @@ export function installAuth(app: Express, db: PrismaClient, config: Config) {
       res.status(204).end()
     }),
   )
+  app.locals.readOptionalUser = async (req: Request): Promise<User | null> =>
+    (await readSession(req))?.user ?? null
   return protect
 }
 export type Protect = ReturnType<typeof installAuth>

@@ -10,8 +10,19 @@ export const configSchema = z
     JWT_SECRET: z.string().trim().min(32),
     NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),
     APP_ORIGIN: z.string().optional(),
+    NEARBY_RADIUS_M: z.coerce.number().min(5).max(500).default(25),
+    VERY_EARLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    EARLY_DAYS: z.coerce.number().int().min(2).max(730).default(90),
+    MODERATE_DAYS: z.coerce.number().int().min(3).max(1825).default(180),
   })
   .superRefine((value, ctx) => {
+    if (!(value.VERY_EARLY_DAYS < value.EARLY_DAYS && value.EARLY_DAYS < value.MODERATE_DAYS)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Recurrence priority thresholds must be strictly increasing.',
+        path: ['VERY_EARLY_DAYS'],
+      })
+    }
     const production = value.NODE_ENV === 'production'
     if (production && value.DATASET !== 'live')
       ctx.addIssue({ code: 'custom', message: 'Demo access disabled', path: ['DATASET'] })

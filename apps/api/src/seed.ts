@@ -193,7 +193,13 @@ async function seed(db: PrismaClient, password: string, dir: string) {
               dataset: 'demo',
               defectId,
               inspectorId: inspector.id,
-              scheduledAt: day(i === 1 ? -2 : 1),
+              scheduledAt: day(i === 1 ? -2 : 21),
+              ...(i === 3
+                ? {
+                    inspectedAt: day(19),
+                    findings: 'Initial post-repair surface check passed.',
+                  }
+                : {}),
             },
           })
         if (i >= 2) {

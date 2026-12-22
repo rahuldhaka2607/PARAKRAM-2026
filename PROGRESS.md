@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 2 implementation complete. Authentication, PostgreSQL persistence and role workflows are in place. See [local setup](README.md) for commands and [the architecture](docs/ARCHITECTURE.md) for planned workflows.
+**Status** · Phase 3 implementation complete. Permanent road identity, intelligent duplicate detection, repair history timeline, recurrence engine, inspection priority bands, and recurrence alerts are verified. Awaiting user's Phase 4 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -31,29 +31,41 @@
 - [x] Connect account notifications, activity logs, user and contractor management, assignment changes, all-complaint monitoring and city and contractor totals. Add a local development administrator bootstrap.
 - [x] Document [local setup and demonstration accounts](README.md#local-demonstration). Run browser tests with a fresh database, temporary uploads, generated credentials and separate ports.
 
+### Phase 3 · Road repair memory and recurrence engine
+
+- [x] Apply non-destructive PostgreSQL migration [20261222000000_phase3_repair_memory](apps/api/prisma/migrations/20261222000000_phase3_repair_memory/migration.sql) extending `WorkStatus`, `Site`, `Report`, `Repair`, and `ActivityLog`, and adding dataset-scoped `ReportSupport` (`@@unique([reportId, userId])`).
+- [x] Expose Permanent Road Identity on `GET /api/sites/:id/history` and `History.tsx` (unique segment ID, location, direction, coordinates, first reported date, total complaints, unique defects, repair cycles, contractors, inspection history, confirmed recurrences, and current condition).
+- [x] Extend 25 m Haversine nearby detection (`GET /api/sites/nearby` + `Report.tsx`) to factor GPS accuracy, category, road segment, direction conflicts, unresolved defects, and previous repairs, offering **Support Existing Report**, **Add Additional Evidence**, and **Report Different Damage** without auto-merging distinct potholes.
+- [x] Build the interactive vertical timeline in `History.tsx` covering all 11 event kinds with date/time (`IST`), status, responsible role, and access-checked evidence.
+- [x] Implement the repair-cycle recurrence engine (`apps/api/src/recurrence.ts`), inspector observation triage (`POST /api/reports/:id/review`), configurable priority bands (`0–30`, `31–90`, `91–180`, `>180` days), inspector priority queue ordering, and the reusable `RecurrenceAlert` component.
+- [x] Test first-time complaints, duplicate handling, distinct nearby damage, same-day recurrence, delayed inspection, multiple repair cycles, concurrent reviews, repairs without recurrence, and the Indiranagar 18-day worked example in automated Node + PostgreSQL and Playwright E2E suites.
+
 ## Pending
 
-### Phase 3 · Repair history
-
-- [ ] Extend review to confirm location matches and duplicate observations. Derive repair cycles, recurrence intervals and inspection priority reasons.
-- [ ] Test a first report, ambiguous locations, a same-day event, late review, duplicate, second repair and no recurrence.
-- [ ] Check concurrent actions and confirm the worked example yields one recurrence after 18 days.
-
-### Phase 4 · Map and dashboard
+### Phase 4 · Map and dashboard (Awaiting Phase 4 prompt)
 
 - [ ] Extend the map, site list and dashboard with shared filters, timeline navigation and invalidation after writes.
 - [ ] Reconcile counts and median sample size against persisted events. Test empty results, failed tiles, denied GPS and refresh after writes.
 
-### Phase 5 · Image evidence
+### Phase 5 · Image evidence (Awaiting Phase 5 prompt)
 
 - [ ] Connect genuine OpenCV measurements. Show analysis status and omit unavailable predictions.
 - [ ] Test a valid image, malformed image, absent detector and service timeout. Verify the saved report remains reviewable.
 
-### Phase 6 · Rehearsal
+### Phase 6 · Rehearsal (Awaiting Phase 6 prompt)
 
 - [ ] Verify every visible control, keyboard navigation, mobile and desktop layouts, and loading, success, empty and error states.
 - [ ] Rebuild, restart and run the complete regression suite. Check secrets, demo labels and persistence.
 - [ ] Document the demo setup and recovery steps. Rehearse twice, including a run without tiles or vision.
+
+### Phases 7–12 · Extended platform roadmap (Awaiting user instructions)
+
+- [ ] **Phase 7:** Pending user's Phase 7 prompt (scope and acceptance criteria to be confirmed sequentially).
+- [ ] **Phase 8:** Pending user's Phase 8 prompt.
+- [ ] **Phase 9:** Pending user's Phase 9 prompt.
+- [ ] **Phase 10:** Pending user's Phase 10 prompt.
+- [ ] **Phase 11:** Pending user's Phase 11 prompt.
+- [ ] **Phase 12:** Pending user's Phase 12 prompt.
 
 ### Later analytics
 
@@ -80,6 +92,16 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 2 | `npm run test:e2e` | Nine Chromium tests passed. Covered all original routes, signup, profile persistence, role restrictions, mobile reporting through citizen verification, notifications, admin operations, tile failure and dashboard retry. |
 | Phase 2 | Browser review | Checked desktop and phone layouts. Fixed protected-page redirects, ambiguous demo receipt numbers and the mobile sidebar transition. Checked the map-to-history link and private photos in the built app. |
 | Phase 2 | `npm run build` and startup | Passed Prisma generation, TypeScript builds and production Vite bundling. Restarted the demonstration on port 3000 with database, storage and vision health checks passing. |
+| Transfer Audit | `npm ci` and `npm run setup` (Windows 11) | `npm ci` passed outside sandbox (403 packages installed; npm 11.21.3 logged `allowScripts` warnings for 6 packages, native bindings verified working). `npm run setup` failed on `pip install` (`numpy==2.2.6` has no Python 3.15 wheel and no C compiler on host). |
+| Transfer Audit | `npm run build` (Windows 11) | Passed cleanly: Prisma Client 7.8.0 generated, `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web` built without errors. |
+| Transfer Audit | `npm test` (Windows 11) | Partial fail: all 4 `@roadwatch/api` Node/PostgreSQL tests passed against isolated embedded PG 17 (`18.9s`); `scripts/vision-tests.mjs` failed (`ModuleNotFoundError: No module named 'fastapi'`). |
+| Transfer Audit | `npm run test:e2e` (Windows 11) | Default run failed (`npx playwright install` not present and `/usr/bin/chromium` is Linux-only). With `CHROMIUM_PATH` set to system Chrome, first run passed 8/9 (timeout on test 2 click), targeted test 2 passed (`27.6s`), and full re-run passed all 9/9 (`56.2s`, Vision offline). |
+| Transfer Audit | `npm run dev:demo` and live UI verification | Started embedded PG 17 (`55432`), Express API (`4100`), and Vite (`http://localhost:3000/`). Verified `/api/health` (`database: true`, `storage: true`, `vision: false`), `/api/dashboard` (6 reports, 1 pending, 2 approved repairs, 6 sites), Recharts SVG, 16 loaded OpenStreetMap tiles, 6 map pins, 0 page errors, and 0 overflow at 390 px. |
+| Phase 3 | Non-destructive migration & `npm run build` | Applied `20261222000000_phase3_repair_memory` to existing `.local/pg17` preserving all 4 accounts and 6 seeded cases; `npm run build` passed across Prisma client generation, `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web`. |
+| Phase 3 | `npm run test -w @roadwatch/api` | Passed **7/7** tests (`20.7s`) across `auth.test.ts`, `foundation.test.ts`, and `recurrence.test.ts` on isolated `embedded-postgres` 17 clusters (18-day Indiranagar example, same-day hours, delayed review, multiple cycles, duplicate/support/additional/distinct modes, direction conflict, and concurrent review race). |
+| Phase 3 | `npm run test:e2e` (with `CHROMIUM_PATH`) | Passed **10/10** Chromium tests (`1.1m`) across `auth.spec.ts`, `phase-one.spec.ts`, and `phase-three.spec.ts` (duplicate detection UI, support & idempotency, recurrence alert confirmation, permanent road identity, and interactive timeline at mobile `390px` and `360px`/`1440px` viewports; Vision offline). |
+| Phase 3 | `npm test` (Vision Python check) | `scripts/vision-tests.mjs` remains blocked on host Python 3.15.1 (`ModuleNotFoundError: No module named 'fastapi'`), unchanged from transfer audit; Phase 5 will resolve Python 3.12 / Vision integration. |
+| Phase 3 | `npm run dev:demo` live endpoints | Verified live `GET /api/sites`, `GET /api/sites/nearby`, and `GET /api/sites/:id/history` returning permanent road identity summary and timeline events on `http://localhost:3000/`. |
 
 ## Known issues and risks
 
@@ -89,3 +111,6 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 - The administrator recurrence page reports city volumes only. Confirmed recurrence and durability intervals need Phase 3 review rules.
 - Email uniqueness applies across a database. Use different test emails for live and demo registration when they share a development database.
 - No pretrained detector has been selected. The proposed baseline measures image quality only.
+- On this Windows 11 host (Python 3.15.1 only, no Python 3.12 or C++ compiler), `services/vision/requirements.txt` (`numpy==2.2.6`) fails to install, leaving `.venv` without FastAPI/OpenCV and keeping Vision offline during `dev:demo` and E2E runs.
+- On Windows, `playwright.config.ts` does not auto-detect Chrome/Edge without `CHROMIUM_PATH` or `npx playwright install chromium`, and Playwright `SIGTERM` teardown leaves `.local/e2e-*` temp directories behind.
+- See [PROJECT_AUDIT.md](PROJECT_AUDIT.md) and [HANDOFF.md](HANDOFF.md) for full bug, dependency, and Windows compatibility details.

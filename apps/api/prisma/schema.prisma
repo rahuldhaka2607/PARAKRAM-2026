@@ -36,9 +36,18 @@ enum Role {
 enum WorkStatus {
   OPEN
   ASSIGNED
+  IN_PROGRESS
   AWAITING_REVIEW
   REWORK
   REPAIRED
+}
+
+enum RecurrenceStatus {
+  NONE
+  PENDING_REVIEW
+  CONFIRMED
+  UNRELATED
+  REJECTED
 }
 
 enum ClaimStatus {
@@ -64,15 +73,17 @@ model User {
   active        Boolean        @default(true)
   createdAt     DateTime       @default(now()) @db.Timestamptz
   updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
-  sessions      Session[]
-  reports       Report[]
-  assignments   Defect[]
-  repairs       Repair[]
-  inspections   Inspection[]
-  verifications Verification[]
-  notifications Notification[]
-  logs          ActivityLog[]
-  images        Image[]
+  sessions        Session[]
+  reports         Report[]
+  reviewedReports Report[]        @relation("ReportReviewer")
+  reportSupports  ReportSupport[]
+  assignments     Defect[]
+  repairs         Repair[]
+  inspections     Inspection[]
+  verifications   Verification[]
+  notifications   Notification[]
+  logs            ActivityLog[]
+  images          Image[]
 
   @@unique([id, dataset])
   @@index([dataset, role, active])
@@ -98,6 +109,7 @@ model RoadSegment {
   city      String
   road      String
   landmark  String?
+  direction String?  @db.VarChar(80)
   latitude  Float
   longitude Float
   createdAt DateTime @default(now()) @db.Timestamptz
@@ -156,29 +168,61 @@ model Defect {
 }
 
 model Report {
-  id          String       @id @default(uuid()) @db.Uuid
-  dataset     Dataset
-  origin      Origin
-  siteId      String       @db.Uuid
-  site        RoadSegment  @relation(fields: [siteId, dataset], references: [id, dataset])
-  reporterId  String?      @db.Uuid
-  reporter    User?        @relation(fields: [reporterId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  defectId    String?      @db.Uuid
-  defect      Defect?      @relation(fields: [defectId, siteId, dataset], references: [id, siteId, dataset], onDelete: Restrict, onUpdate: Restrict)
-  requestId   String?      @db.Uuid
-  observedAt  DateTime     @db.Timestamptz
-  description String
-  photoKey    String
-  status      ReportStatus @default(PENDING)
-  createdAt   DateTime     @default(now()) @db.Timestamptz
-  updatedAt   DateTime     @default(now()) @updatedAt @db.Timestamptz
-  images      Image[]
+  id                 String           @id @default(uuid()) @db.Uuid
+  dataset            Dataset
+  origin             Origin
+  siteId             String           @db.Uuid
+  site               RoadSegment      @relation(fields: [siteId, dataset], references: [id, dataset])
+  reporterId         String?          @db.Uuid
+  reporter           User?            @relation(fields: [reporterId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  defectId           String?          @db.Uuid
+  defect             Defect?          @relation(fields: [defectId, siteId, dataset], references: [id, siteId, dataset], onDelete: Restrict, onUpdate: Restrict)
+  requestId          String?          @db.Uuid
+  observedAt         DateTime         @db.Timestamptz
+  description        String
+  photoKey           String
+  gpsAccuracy        Float?
+  direction          String?          @db.VarChar(80)
+  status             ReportStatus     @default(PENDING)
+  possibleRecurrence Boolean          @default(false)
+  recurrenceStatus   RecurrenceStatus @default(NONE)
+  linkedRepairId     String?          @db.Uuid
+  linkedRepair       Repair?          @relation("RepairRecurrence", fields: [linkedRepairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  duplicateOfId      String?          @db.Uuid
+  duplicateOf        Report?          @relation("ReportDuplicates", fields: [duplicateOfId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  duplicates         Report[]         @relation("ReportDuplicates")
+  reviewedById       String?          @db.Uuid
+  reviewedBy         User?            @relation("ReportReviewer", fields: [reviewedById, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reviewedAt         DateTime?        @db.Timestamptz
+  reviewNotes        String?
+  createdAt          DateTime         @default(now()) @db.Timestamptz
+  updatedAt          DateTime         @default(now()) @updatedAt @db.Timestamptz
+  images             Image[]
+  supports           ReportSupport[]
 
   @@unique([id, dataset])
   @@unique([reporterId, requestId])
   @@index([defectId])
   @@index([siteId, observedAt])
   @@index([dataset, status])
+  @@index([dataset, recurrenceStatus])
+  @@index([linkedRepairId])
+  @@index([duplicateOfId])
+}
+
+model ReportSupport {
+  id        String   @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  reportId  String   @db.Uuid
+  report    Report   @relation(fields: [reportId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  notes     String?  @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@unique([reportId, userId])
+  @@index([dataset, reportId])
+  @@index([userId])
 }
 
 model Repair {
@@ -193,14 +237,16 @@ model Repair {
   officer       User?          @relation(fields: [officerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
   contractorId  String?        @db.Uuid
   contractor    Contractor?    @relation(fields: [contractorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  completedAt   DateTime       @db.Timestamptz
-  notes         String
-  photoKey      String?
-  status        ClaimStatus    @default(SUBMITTED)
-  createdAt     DateTime       @default(now()) @db.Timestamptz
-  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
-  verifications Verification[]
-  images        Image[]
+  startedAt         DateTime?      @db.Timestamptz
+  completedAt       DateTime       @db.Timestamptz
+  notes             String
+  photoKey          String?
+  status            ClaimStatus    @default(SUBMITTED)
+  createdAt         DateTime       @default(now()) @db.Timestamptz
+  updatedAt         DateTime       @default(now()) @updatedAt @db.Timestamptz
+  verifications     Verification[]
+  images            Image[]
+  recurrenceReports Report[]       @relation("RepairRecurrence")
 
   @@unique([id, dataset])
   @@index([siteId, completedAt])
@@ -286,6 +332,7 @@ model ActivityLog {
   defect    Defect?  @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
   action    String
   targetId  String?  @db.Uuid
+  details   String?
   createdAt DateTime @default(now()) @db.Timestamptz
 
   @@index([dataset, createdAt])

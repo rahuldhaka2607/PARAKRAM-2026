@@ -1,12 +1,19 @@
 # RoadWatch AI implementation plan
 
-**Every Repair Has a History.** · 12-hour hackathon
+**Every Repair Has a History.** · 12-hour hackathon baseline + Phase 3–12 continuation roadmap
 
 The demonstration should answer one question for a particular stretch of road. **When did damage first reappear in the records after the last repair, and why should an inspector visit now?**
 
-Use one Ghaziabad location for the walkthrough. The Phase 2 synthetic dataset also covers Noida and Delhi. Start with a labelled fictional repair, submit fresh evidence at the same site, review it, then record another repair. Refresh to show that both repair cycles remain visible. The [architecture and folder structure](ARCHITECTURE.md) describe the proposed design. Track actual work in the [development checklist](../PROGRESS.md).
+Use one Ghaziabad location for the walkthrough. The Phase 2 synthetic dataset also covers Noida and Delhi. Start with a labelled fictional repair, submit fresh evidence at the same site, review it, then record another repair. Refresh to show that both repair cycles remain visible. The [architecture and folder structure](ARCHITECTURE.md) describe the proposed design. Track actual work in the [development checklist](../PROGRESS.md), and see [PROJECT_AUDIT.md](../PROJECT_AUDIT.md) and [HANDOFF.md](../HANDOFF.md) for the Phase 2 transfer baseline.
 
-## Proposed schedule
+## Post-transfer execution roadmap (Phases 3–12)
+
+Phases 0, 1, and 2 are complete and verified. Following the transfer to Google Antigravity, ongoing development will proceed sequentially across **Phases 3 through 12** based on the user's explicit per-phase prompts (per [AGENTS.md](../AGENTS.md), no later phase begins until instructed):
+
+- **Phases 3–6 (Baseline continuation targets below):** Repair history and recurrence tracking (Phase 3), map/dashboard filter synchronization (Phase 4), OpenCV image evidence pipeline (Phase 5), and full rehearsal/hardening (Phase 6) — subject to user confirmation and updates in each phase prompt.
+- **Phases 7–12 (Upcoming user-directed expansion phases):** Reserved in [PROGRESS.md](../PROGRESS.md) and populated as each phase prompt is issued by the user after Phase 3.
+
+## Proposed schedule (Original 12-hour baseline)
 
 Times are elapsed hours from the start of implementation. Each window includes testing and fixes. The user's phase prompts determine the actual scope.
 

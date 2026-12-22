@@ -38,25 +38,25 @@ export default function Dashboard() {
       name: 'Total reports',
       icon: ClipboardList,
       value: data?.reports,
-      colour: 'bg-blue-50 text-blue-600',
+      colour: 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300',
     },
     {
       name: 'Pending review',
       icon: Clock3,
       value: data?.pending,
-      colour: 'bg-amber-50 text-amber-700',
+      colour: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
     },
     {
       name: 'Approved repairs',
       icon: Wrench,
       value: data?.repairs,
-      colour: 'bg-green-50 text-green-700',
+      colour: 'bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-300',
     },
     {
       name: 'Road sites',
       icon: MapPinned,
       value: data?.roads,
-      colour: 'bg-violet-50 text-violet-600',
+      colour: 'bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-300',
     },
   ]
   return (
