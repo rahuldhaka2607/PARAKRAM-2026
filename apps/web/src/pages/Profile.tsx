@@ -4,16 +4,19 @@ import { api, useLogout } from '@/lib/session'
 import { useI18n } from '@/lib/i18n'
 import { Field, ErrorText, Submit } from '@/components/Forms'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/components/Toast'
 export function Profile({ user }: { user: User }) {
   const cache = useQueryClient()
   const logout = useLogout()
   const { t, lang, roleLabel } = useI18n()
+  const { toast } = useToast()
   const edit = useMutation({
     mutationFn: (form: FormData) =>
       api<{ user: User }>('/auth/profile', 'PATCH', Object.fromEntries(form)),
     onSuccess: (r) => {
       cache.setQueryData(['session'], r.user)
       void cache.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'session' })
+      toast(lang === 'hi' ? 'प्रोफ़ाइल सहेजी गई।' : 'Profile changes saved', { tone: 'success' })
     },
   })
   return (

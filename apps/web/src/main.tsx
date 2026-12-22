@@ -12,6 +12,7 @@ import { pages } from '@/lib/navigation'
 import { ThemeProvider } from '@/lib/theme'
 import { LanguageProvider } from '@/lib/i18n'
 import { Protected, setAccount } from '@/lib/session'
+import { ToastProvider } from '@/components/Toast'
 const Auth = lazy(() => import('@/pages/Auth'))
 const Report = lazy(() => import('@/pages/Report'))
 const History = lazy(() => import('@/pages/History'))
@@ -153,9 +154,11 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={client}>
         <ThemeProvider>
           <LanguageProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
+            <ToastProvider>
+              <BrowserRouter>
+                <App />
+              </BrowserRouter>
+            </ToastProvider>
           </LanguageProvider>
         </ThemeProvider>
       </QueryClientProvider>

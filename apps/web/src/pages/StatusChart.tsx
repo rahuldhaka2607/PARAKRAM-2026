@@ -10,6 +10,16 @@ import {
   YAxis,
 } from 'recharts'
 
+const prefersReduced = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const chartAnim = () => ({
+  isAnimationActive: !prefersReduced(),
+  animationDuration: 450,
+})
+
 const tooltipStyle = {
   background: 'var(--card)',
   borderColor: 'var(--line)',
@@ -36,13 +46,14 @@ export function RecurrenceTrendsChart({
         <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
         <Tooltip contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="reports" name="Reports" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} />
+        <Bar dataKey="reports" name="Reports" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} {...chartAnim()} />
         <Bar
           dataKey="confirmedRecurrences"
           name="Confirmed recurrences"
           fill="#dc2626"
           radius={[4, 4, 0, 0]}
           maxBarSize={32}
+          {...chartAnim()}
         />
         <Bar
           dataKey="approvedRepairs"
@@ -50,6 +61,7 @@ export function RecurrenceTrendsChart({
           fill="#16a34a"
           radius={[4, 4, 0, 0]}
           maxBarSize={32}
+          {...chartAnim()}
         />
       </BarChart>
     </ResponsiveContainer>
@@ -82,6 +94,7 @@ export function MonthlyComplaintRepairChart({
           fill="#2563eb"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
+          {...chartAnim()}
         />
         <Bar
           dataKey="repairsSubmitted"
@@ -89,6 +102,7 @@ export function MonthlyComplaintRepairChart({
           fill="#7c3aed"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
+          {...chartAnim()}
         />
         <Bar
           dataKey="approvedRepairs"
@@ -96,6 +110,7 @@ export function MonthlyComplaintRepairChart({
           fill="#16a34a"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
+          {...chartAnim()}
         />
         <Bar
           dataKey="confirmedRecurrences"
@@ -103,6 +118,7 @@ export function MonthlyComplaintRepairChart({
           fill="#dc2626"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
+          {...chartAnim()}
         />
       </BarChart>
     </ResponsiveContainer>
@@ -132,7 +148,7 @@ export function RepairCompletionChart({
             'Repairs',
           ]}
         />
-        <Bar dataKey="count" name="Repairs" radius={[5, 5, 0, 0]} maxBarSize={56}>
+        <Bar dataKey="count" name="Repairs" radius={[5, 5, 0, 0]} maxBarSize={56} {...chartAnim()}>
           {data.map((entry) => (
             <Cell key={entry.status} fill={colors[entry.status] ?? '#2563eb'} />
           ))}
@@ -155,8 +171,8 @@ export function CategoryDistributionChart({
         <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
         <Tooltip contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="count" name="Total unique defects" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={36} />
-        <Bar dataKey="openCount" name="Unresolved defects" fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={36} />
+        <Bar dataKey="count" name="Total unique defects" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
+        <Bar dataKey="openCount" name="Unresolved defects" fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -188,7 +204,7 @@ export function HealthDistributionChart({
             `${item?.payload?.band} (${item?.payload?.range})`,
           ]}
         />
-        <Bar dataKey="count" name="Roads" radius={[4, 4, 0, 0]} maxBarSize={42}>
+        <Bar dataKey="count" name="Roads" radius={[4, 4, 0, 0]} maxBarSize={42} {...chartAnim()}>
           {data.map((entry) => (
             <Cell key={entry.band} fill={bandColor[entry.band] ?? '#2563eb'} />
           ))}
@@ -226,6 +242,7 @@ export function ExpenditureChart({
           fill="#0d9488"
           radius={[4, 4, 0, 0]}
           maxBarSize={44}
+          {...chartAnim()}
         />
       </BarChart>
     </ResponsiveContainer>
@@ -245,7 +262,7 @@ export default function StatusChart({ total, pending }: { total: number; pending
         <XAxis dataKey="status" fontSize={13} stroke="var(--muted)" />
         <YAxis allowDecimals={false} stroke="var(--muted)" />
         <Tooltip contentStyle={tooltipStyle} />
-        <Bar dataKey="reports" fill="#2563eb" radius={[6, 6, 0, 0]} maxBarSize={68} />
+        <Bar dataKey="reports" fill="#2563eb" radius={[6, 6, 0, 0]} maxBarSize={68} {...chartAnim()} />
       </BarChart>
     </ResponsiveContainer>
   )

@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, QrCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/components/Toast'
 
 export function QrCodeBox({ url, label }: { url: string; label: string }) {
   const [dataUrl, setDataUrl] = useState<string>('')
   const [copied, setCopied] = useState(false)
+  const { toast } = useToast()
 
   useEffect(() => {
     let active = true
@@ -30,9 +32,14 @@ export function QrCodeBox({ url, label }: { url: string; label: string }) {
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
+      toast('Shareable road passport link copied', {
+        description: label,
+        tone: 'success',
+      })
       setTimeout(() => setCopied(false), 2000)
     } catch {
       setCopied(false)
+      toast('Copy unavailable in this browser context', { tone: 'warning' })
     }
   }
 

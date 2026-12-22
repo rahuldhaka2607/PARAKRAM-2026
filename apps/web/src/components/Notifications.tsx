@@ -5,12 +5,14 @@ import { MenuAction, MenuLink } from './ui/menu'
 import { api, useAction, useSession } from '@/lib/session'
 import { useI18n } from '@/lib/i18n'
 import { ErrorText } from './Forms'
+import { useToast } from './Toast'
 import { indianDate } from '@/lib/utils'
 
 export function Notifications() {
   const { data: user } = useSession()
   const client = useQueryClient()
   const { t, lang, notificationCatLabel, notificationLabel } = useI18n()
+  const { toast } = useToast()
   const { data, isPending, error } = useQuery({
     queryKey: ['notifications', user?.id],
     queryFn: () => api<NotificationItem[]>('/notifications'),
@@ -21,6 +23,12 @@ export function Notifications() {
     await api('/notifications/read', 'POST', {})
     await client.invalidateQueries({ queryKey: ['notifications'] })
     await client.invalidateQueries({ queryKey: ['notifications-centre'] })
+    toast(
+      lang === 'hi'
+        ? 'सभी सूचनाएं पढ़ी हुई चिह्नित की गईं'
+        : 'Notifications marked as read',
+      { tone: 'success' },
+    )
   })
   if (error) return <ErrorText error={error} />
   if (!user || !data?.length)

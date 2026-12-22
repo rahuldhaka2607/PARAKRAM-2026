@@ -1,6 +1,6 @@
 # RoadWatch AI — Engineering Handoff
 
-**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit & Phases 3–8)  
+**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit & Phases 3–9)  
 **Date:** 22 December 2026 (IST)  
 **Repository:** `https://github.com/rahuldhaka2607/PARAKRAM-2026` (Branch `main`)
 
@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Current Implementation Snapshot (Phases 0–8 Complete)
+## 2. Current Implementation Snapshot (Phases 0–9 Complete)
 
 - **Shared Contracts (`packages/contracts`):** Zod schemas & TypeScript contracts covering `Severity`, `SharedFilters` (`complaintId`, `roadId`, `landmark`, `contractorName`, `repairStatus`), Phase 3 repair memory, Phase 5 OpenCV image analysis & comparison (`ImageAnalysisSummary`, `VisionPreviewResponse`, `PhotoComparisonResult`), Phase 6 explainable scoring & analytics (`HealthBreakdown`, `InspectionRiskInfo`, `ContractorAnalyticsItem`, `analyticsOverviewSchema`), Phase 7 accountability schemas (`warrantyUpdateSchema`, `citizenFeedbackSchema`, `RepairDocumentSummary`, `InspectionsViewData`, `AccountabilityQueueData`, `RoadIdentitySummary`), and Phase 8 schemas (`notificationCategories`, `NotificationCentreData`, `PublicTrackResponse`, `DemoStoryState`).
 - **Database (`apps/api/prisma`):** PostgreSQL 17 with 8 non-destructive migrations (`foundation`, `accounts_and_work`, `phase3_repair_memory`, `phase4_severity`, `phase5_image_analysis`, `phase6_repair_expenditure`, `phase7_accountability`, `phase8_notifications`), adding `NotificationCategory` and `Notification.category` / `actionUrl`.
@@ -23,7 +23,9 @@
   - `health-risk.ts` & `analytics-advanced.ts`: Configurable prototype Road Health Score (`30/25/20/15/10`), deterministic 6-factor Inspection Risk, CSV exports, and Indian rupee expenditure totals + repeated-repair and recurrence-associated expenditure breakdowns.
   - `accountability.ts`, `cases.ts`, `recurrence.ts`: Public Digital Road Passport (`GET /api/sites/:id/passport`) redacting user PII/private photos/documents, repair warranty & supporting document API (`PATCH /api/repairs/:id/warranty`, `POST /api/repairs/:id/documents`, access-checked `GET /api/documents/:id`) with advisory `"Potential warranty review required."` alerts inside warranty windows, configurable `7`/`30`/`90`/`CUSTOM` follow-up inspections (`GET /api/inspections`), separate extended citizen feedback (`POST /api/cases/:id/citizen-feedback`), and the role-scoped `GET /api/accountability/queue`.
   - `pdf-report.ts` & `phase8.ts`: Branded PDF generators (`GET /api/sites/:id/report.pdf` public redacted dossier, `GET /api/cases/:id/report.pdf` access-checked dossier with authorized photos & Passport QR using `pdfkit` + `qrcode`, `Asia/Kolkata` dates, `INR` formatting, and `Page X of Y` footers), categorized Notification Centre (`GET /api/notifications/centre`, `POST /api/notifications/:id/read`), role-scoped Advanced Search (`GET /api/search`), PII-free Public Tracking (`GET /api/track`), and repeatable dev-only Guided Demo (`GET/POST /api/demo/story`).
-- **Frontend (`apps/web/src`):** `lib/i18n.tsx` (`LanguageProvider`, `LanguageSwitcher`, Hindi & English translations persisted in `localStorage`), `Track.tsx` (`/track`), `NotificationsPage.tsx` (`/notifications`), `DemoGuide.tsx` (`/demo`), `Passport.tsx` (`/roads/:id`), `PassportPanel.tsx`, `QrCodeBox.tsx`, `Inspections.tsx` (`/inspections`), `Accountability.tsx` (`/accountability`), upgraded `Cases.tsx`, `FilterBar.tsx` (advanced search toggle), `Notifications.tsx`, `Shell.tsx`, `History.tsx`, `Analytics.tsx`, and `RecurrenceAlert.tsx`.
+- **Frontend (`apps/web/src`):**
+  - **Design System & Micro-interactions:** `Toast.tsx` (`ToastProvider`, `useToast`), `Common.tsx` (`DashboardSkeleton`, `HistorySkeleton`, `ListSkeleton`), `Shell.tsx` (Framer Motion route transition respecting `MotionConfig reducedMotion="user"`), `styles.css` / `forms.css` / `shell.css` (`#2563EB`, `#0F172A`, `#F8FAFC`, `#16A34A`, `#F59E0B`, `#DC2626`, Inter Variable, focus outlines, Recharts & `.panel` overflow safety), `dialog.tsx` / `menu.tsx` pop animations, `StatusChart.tsx` reduced-motion guards, and `FilterBar.tsx` flex-wrap alignment.
+  - **Flagship Pages:** `Home.tsx` (interactive 4-step lifecycle, Digital Road Passport showcase, 18-day recurrence explanation, 6 platform cards, FAQ, `#0F172A` civic footer), `Dashboard.tsx` + `DashboardMap.tsx` (4 primary KPIs + 3 secondary metrics, embedded Leaflet corridor map with mode tabs & offline fallback, Recurrence alerts, Priority queue, balanced 2-column charts), `History.tsx` (5-stage color-coded repair timeline + integrated `PhotoCompare` / 3-stage cycle ledger comparison), `Track.tsx`, `NotificationsPage.tsx`, `DemoGuide.tsx`, `Passport.tsx`, `Inspections.tsx`, `Accountability.tsx`, `Cases.tsx`, `Analytics.tsx`, and `lib/i18n.tsx` (Hindi & English).
 
 ---
 
@@ -31,8 +33,8 @@
 
 - **Setup:** `npm run setup` — installs `.venv` cleanly on Windows 11 (Python 3.15.1 binary wheels) and builds workspaces.
 - **Build:** `npm run build` — passes cleanly (`@roadwatch/contracts`, `@roadwatch/api`, `@roadwatch/web`, Prisma `7.8.0`).
-- **Tests:** `npm test` — **15/15** `@roadwatch/api` Node/PostgreSQL tests (`--test-concurrency=2`, including `phase8-features.test.ts`) AND **8/8** Python Vision tests (`test_health.py` + `test_analysis.py`) pass.
-- **E2E Browser Tests:** `npm run test:e2e` — **16/16** Playwright Chromium tests pass (`auth`, `phase-one`, `phase-three`, `phase-four`, `phase-five`, `phase-six`, `phase-seven`, `phase-eight`) with live FastAPI OpenCV active on port `8200`.
+- **Tests:** `npm test` — **15/15** `@roadwatch/api` Node/PostgreSQL tests (`--test-concurrency=2`, `124.9s`) AND **8/8** Python Vision tests (`2.015s`) pass.
+- **E2E Browser Tests:** `npm run test:e2e` — **17/17** Playwright Chromium tests (`5.7m`) pass (`auth`, `phase-one`, `phase-three`, `phase-four`, `phase-five`, `phase-six`, `phase-seven`, `phase-eight`, `phase-nine`) with live FastAPI OpenCV active on port `8200`.
 - **Local Demo Stack:** `npm run dev:demo` starts embedded PostgreSQL (`55432`), FastAPI Vision (`8100`), Express API (`4100`), and Vite (`http://localhost:3000/`).
 
 ### Environment Notes
@@ -52,4 +54,4 @@
 
 ## 5. Next Action
 
-Phase 8 is verified, documented, cleanly tested, and ready for push to `main`. **Stop after Phase 8 and wait for the user's Phase 9 instructions.**
+Phase 9 is verified, visually inspected across 6 viewports and both Light/Dark themes, documented, cleanly tested, and ready on `main`. **Stop after Phase 9 and wait for the user's Phase 10 instructions.**

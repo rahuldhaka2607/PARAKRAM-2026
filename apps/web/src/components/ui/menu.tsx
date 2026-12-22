@@ -19,7 +19,7 @@ export function Menu({
           sideOffset={10}
           align="end"
           collisionPadding={12}
-          className="z-[1050] w-64 rounded-xl bg-card shadow-xl border border-line p-1.5"
+          className="z-[1050] w-64 rounded-xl bg-card shadow-xl border border-line p-1.5 rw-pop"
         >
           <DropdownMenu.Label className="font-semibold text-sm px-3 py-2">
             {title}

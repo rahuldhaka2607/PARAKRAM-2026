@@ -6,25 +6,25 @@ export function formatInr(amount: number): string {
 }
 
 export function healthToneClass(score: number | null): string {
-  if (score === null) return '!bg-slate-100 !text-slate-700 dark:!bg-slate-800 dark:!text-slate-200'
-  if (score >= 85) return '!bg-green-100 !text-green-800 dark:!bg-green-950/70 dark:!text-green-200'
-  if (score >= 70) return '!bg-teal-100 !text-teal-800 dark:!bg-teal-950/70 dark:!text-teal-200'
-  if (score >= 50) return '!bg-amber-100 !text-amber-900 dark:!bg-amber-950/70 dark:!text-amber-200'
-  if (score >= 30) return '!bg-orange-100 !text-orange-900 dark:!bg-orange-950/70 dark:!text-orange-200'
-  return '!bg-red-100 !text-red-800 dark:!bg-red-950/70 dark:!text-red-200'
+  if (score === null) return 'whitespace-nowrap !bg-slate-100 !text-slate-700 dark:!bg-slate-800 dark:!text-slate-200'
+  if (score >= 85) return 'whitespace-nowrap !bg-green-100 !text-green-800 dark:!bg-green-950/70 dark:!text-green-200'
+  if (score >= 70) return 'whitespace-nowrap !bg-teal-100 !text-teal-800 dark:!bg-teal-950/70 dark:!text-teal-200'
+  if (score >= 50) return 'whitespace-nowrap !bg-amber-100 !text-amber-900 dark:!bg-amber-950/70 dark:!text-amber-200'
+  if (score >= 30) return 'whitespace-nowrap !bg-orange-100 !text-orange-900 dark:!bg-orange-950/70 dark:!text-orange-200'
+  return 'whitespace-nowrap !bg-red-100 !text-red-800 dark:!bg-red-950/70 dark:!text-red-200'
 }
 
 export function riskToneClass(level: InspectionRiskInfo['level']): string {
   switch (level) {
     case 'CRITICAL':
-      return '!bg-red-100 !text-red-800 dark:!bg-red-950/70 dark:!text-red-200'
+      return 'whitespace-nowrap !bg-red-100 !text-red-800 dark:!bg-red-950/70 dark:!text-red-200'
     case 'HIGH':
-      return '!bg-orange-100 !text-orange-900 dark:!bg-orange-950/70 dark:!text-orange-200'
+      return 'whitespace-nowrap !bg-orange-100 !text-orange-900 dark:!bg-orange-950/70 dark:!text-orange-200'
     case 'MODERATE':
-      return '!bg-amber-100 !text-amber-900 dark:!bg-amber-950/70 dark:!text-amber-200'
+      return 'whitespace-nowrap !bg-amber-100 !text-amber-900 dark:!bg-amber-950/70 dark:!text-amber-200'
     case 'LOW':
     default:
-      return '!bg-blue-50 !text-blue-800 dark:!bg-blue-950/70 dark:!text-blue-200'
+      return 'whitespace-nowrap !bg-blue-50 !text-blue-800 dark:!bg-blue-950/70 dark:!text-blue-200'
   }
 }
 

@@ -2,20 +2,24 @@ import { useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  History as HistoryIcon,
-  MapPinned,
-  Clock,
-  Wrench,
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
   ClipboardCheck,
-  ShieldCheck,
-  ShieldAlert,
+  Clock,
   ExternalLink,
   FileDown,
-  IndianRupee,
+  History as HistoryIcon,
   ImageOff,
+  IndianRupee,
+  MapPinned,
+  ShieldAlert,
+  ShieldCheck,
+  SplitSquareHorizontal,
+  Wrench,
 } from 'lucide-react'
-import type { PublicHistory, TimelineEventKind } from '@roadwatch/contracts'
-import { Heading, Loading, Failure, Empty } from '@/components/Common'
+import type { PublicHistory, TimelineEvent, TimelineEventKind } from '@roadwatch/contracts'
+import { Heading, HistorySkeleton, Failure, Empty } from '@/components/Common'
 import { useSites } from '@/lib/queries'
 import { api } from '@/lib/session'
 import { dateTime } from '@/lib/utils'
@@ -23,6 +27,7 @@ import { Field } from '@/components/Forms'
 import { Button } from '@/components/ui/button'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
 import { QrCodeBox } from '@/components/QrCodeBox'
+import { PhotoCompare, type ComparablePhoto } from '@/components/PhotoCompare'
 import {
   InspectionRiskExplainCard,
   RoadHealthExplainCard,
@@ -34,9 +39,82 @@ type TimelineFilter = 'ALL' | 'COMPLAINTS' | 'REPAIRS' | 'INSPECTIONS'
 const filterGroups: Record<TimelineFilter, TimelineEventKind[] | null> = {
   ALL: null,
   COMPLAINTS: ['INITIAL_COMPLAINT', 'LINKED_COMPLAINT', 'CITIZEN_FEEDBACK'],
-  REPAIRS: ['OFFICER_REVIEW', 'CONTRACTOR_ASSIGNMENT', 'REPAIR_STARTED', 'COMPLETION_EVIDENCE', 'SUBSEQUENT_REPAIR'],
+  REPAIRS: [
+    'OFFICER_REVIEW',
+    'CONTRACTOR_ASSIGNMENT',
+    'REPAIR_STARTED',
+    'COMPLETION_EVIDENCE',
+    'SUBSEQUENT_REPAIR',
+  ],
   INSPECTIONS: ['INSPECTION_RESULT', 'RECURRENCE_OBSERVATION', 'RECURRENCE_CONFIRMATION'],
 }
+
+type StageMeta = {
+  stageLabel: 'Original damage' | 'Repair completion' | 'Verification' | 'New damage' | 'Confirmed recurrence'
+  icon: typeof Camera
+  dotClass: string
+  badgeClass: string
+  cardAccent: string
+}
+
+function stageForEvent(kind: TimelineEventKind): StageMeta {
+  switch (kind) {
+    case 'INITIAL_COMPLAINT':
+    case 'LINKED_COMPLAINT':
+      return {
+        stageLabel: 'Original damage',
+        icon: Camera,
+        dotClass: 'bg-primary text-white ring-4 ring-blue-100 dark:ring-blue-950',
+        badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-200',
+        cardAccent: 'border-l-4 border-l-primary',
+      }
+    case 'CONTRACTOR_ASSIGNMENT':
+    case 'REPAIR_STARTED':
+    case 'COMPLETION_EVIDENCE':
+    case 'SUBSEQUENT_REPAIR':
+      return {
+        stageLabel: 'Repair completion',
+        icon: Wrench,
+        dotClass: 'bg-sky-600 text-white ring-4 ring-sky-100 dark:ring-sky-950',
+        badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950/70 dark:text-sky-200',
+        cardAccent: 'border-l-4 border-l-sky-600',
+      }
+    case 'OFFICER_REVIEW':
+    case 'INSPECTION_RESULT':
+    case 'CITIZEN_FEEDBACK':
+      return {
+        stageLabel: 'Verification',
+        icon: CheckCircle2,
+        dotClass: 'bg-success text-white ring-4 ring-green-100 dark:ring-green-950',
+        badgeClass: 'bg-green-100 text-green-900 dark:bg-green-950/70 dark:text-green-200',
+        cardAccent: 'border-l-4 border-l-success',
+      }
+    case 'RECURRENCE_OBSERVATION':
+      return {
+        stageLabel: 'New damage',
+        icon: AlertTriangle,
+        dotClass: 'bg-warning text-slate-950 ring-4 ring-amber-100 dark:ring-amber-950',
+        badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200',
+        cardAccent: 'border-l-4 border-l-warning',
+      }
+    case 'RECURRENCE_CONFIRMATION':
+      return {
+        stageLabel: 'Confirmed recurrence',
+        icon: ShieldAlert,
+        dotClass: 'bg-critical text-white ring-4 ring-red-100 dark:ring-red-950',
+        badgeClass: 'bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200',
+        cardAccent: 'border-l-4 border-l-critical',
+      }
+  }
+}
+
+const legendStages: { label: StageMeta['stageLabel']; dot: string }[] = [
+  { label: 'Original damage', dot: 'bg-primary' },
+  { label: 'Repair completion', dot: 'bg-sky-600' },
+  { label: 'Verification', dot: 'bg-success' },
+  { label: 'New damage', dot: 'bg-warning' },
+  { label: 'Confirmed recurrence', dot: 'bg-critical' },
+]
 
 function TimelineImage({ imageId, hasEvidence }: { imageId: string | null; hasEvidence: boolean }) {
   const [failed, setFailed] = useState(false)
@@ -53,17 +131,213 @@ function TimelineImage({ imageId, hasEvidence }: { imageId: string | null; hasEv
           src={'/api/images/' + imageId}
           alt="Timeline event evidence"
           onError={() => setFailed(true)}
-          className="rounded-lg border border-line w-28 h-20 object-cover bg-white mb-1"
+          className="rounded-lg border border-line w-32 h-24 object-cover bg-white mb-1"
         />
         Open photo ↗
       </a>
     )
   }
   return (
-    <p className="text-xs text-muted mt-2 flex items-center gap-1">
+    <p className="text-xs text-muted mt-2 flex items-center gap-1.5">
       <ImageOff size={14} />
       Photo evidence on file (access restricted to case participants and staff)
     </p>
+  )
+}
+
+function buildCompareSet(timeline: TimelineEvent[]): {
+  caseId: string
+  photos: ComparablePhoto[]
+  beforeId?: string
+  afterId?: string
+} | null {
+  const byDefect = new Map<string, { event: TimelineEvent; photo: ComparablePhoto }[]>()
+  for (const ev of timeline) {
+    if (!ev.evidenceImageId || !ev.defectId) continue
+    const kind: ComparablePhoto['kind'] =
+      ev.kind === 'COMPLETION_EVIDENCE' || ev.kind === 'SUBSEQUENT_REPAIR'
+        ? 'REPAIR'
+        : ev.kind === 'RECURRENCE_OBSERVATION' || ev.kind === 'RECURRENCE_CONFIRMATION'
+          ? 'RECURRENCE'
+          : ev.kind === 'INITIAL_COMPLAINT'
+            ? 'ORIGINAL'
+            : 'EVIDENCE'
+    const entry = {
+      event: ev,
+      photo: {
+        id: ev.evidenceImageId,
+        label: `${ev.title} (${stageForEvent(ev.kind).stageLabel})`,
+        kind,
+        capturedAt: ev.time,
+      },
+    }
+    const list = byDefect.get(ev.defectId) ?? []
+    if (!list.some((x) => x.photo.id === entry.photo.id)) list.push(entry)
+    byDefect.set(ev.defectId, list)
+  }
+
+  for (const [defectId, entries] of byDefect.entries()) {
+    if (entries.length >= 2) {
+      const sorted = [...entries].sort(
+        (a, b) => new Date(a.photo.capturedAt).getTime() - new Date(b.photo.capturedAt).getTime(),
+      )
+      const original = sorted.find((x) => x.photo.kind === 'ORIGINAL') ?? sorted[0]
+      const repair =
+        sorted.find((x) => x.photo.kind === 'REPAIR') ??
+        sorted.find((x) => x.photo.kind === 'RECURRENCE') ??
+        sorted[sorted.length - 1]
+      return {
+        caseId: defectId,
+        photos: sorted.map((x) => x.photo),
+        beforeId: original.photo.id,
+        afterId: repair.photo.id,
+      }
+    }
+  }
+  return null
+}
+
+function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
+  const compareSet = buildCompareSet(data.timeline)
+  const latestCycle = data.cycles[data.cycles.length - 1]
+  const latestAlert = data.recurrenceAlerts[0]
+  const alertCaseId = latestAlert?.defectId ?? null
+  const alertPrevId = latestAlert?.previousEvidenceImageId ?? null
+  const alertCurrId = latestAlert?.currentEvidenceImageId ?? null
+  const hasAnyAlertImg = Boolean(alertCaseId && alertPrevId && alertCurrId)
+
+  return (
+    <section className="panel p-5 sm:p-6 grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-semibold flex items-center gap-2">
+            <SplitSquareHorizontal size={18} className="text-primary" />
+            Evidence comparison &amp; repair verification state
+          </h3>
+          <p className="text-xs text-muted mt-0.5">
+            Compare before-damage, completion, and post-repair observations across verified cycles.
+          </p>
+        </div>
+        {latestCycle && (
+          <span className="tag">
+            Cycle #{latestCycle.cycleNumber} · {latestCycle.contractor?.name ?? 'Recorded cycle'}
+          </span>
+        )}
+      </div>
+
+      {compareSet ? (
+        <PhotoCompare
+          caseId={compareSet.caseId}
+          photos={compareSet.photos}
+          initialBeforeId={compareSet.beforeId}
+          initialAfterId={compareSet.afterId}
+        />
+      ) : hasAnyAlertImg && latestAlert && alertCaseId && alertPrevId && alertCurrId ? (
+        <PhotoCompare
+          caseId={alertCaseId}
+          photos={[
+            {
+              id: alertPrevId,
+              label: 'Previous repair evidence',
+              kind: 'REPAIR',
+              capturedAt: latestAlert.previousRepairDate,
+            },
+            {
+              id: alertCurrId,
+              label: 'New observation evidence',
+              kind: 'RECURRENCE',
+              capturedAt: latestAlert.newObservationDate,
+            },
+          ]}
+          initialBeforeId={alertPrevId}
+          initialAfterId={alertCurrId}
+        />
+      ) : (
+        <div className="grid gap-3">
+          <div className="grid md:grid-cols-3 gap-3 text-xs sm:text-sm">
+            <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-surface p-4 grid gap-1.5 border-l-4 border-l-primary">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                1 · Original defect record
+              </span>
+              <p className="font-semibold text-ink">
+                {data.summary.firstReportedIssue
+                  ? `${data.summary.firstReportedIssue.category}`
+                  : 'Initial defect on file'}
+              </p>
+              <p className="text-xs text-muted">
+                {data.summary.firstReportedAt
+                  ? `Observed ${dateTime(data.summary.firstReportedAt)}`
+                  : 'Awaiting first dated observation'}
+              </p>
+              {data.summary.firstReportedIssue?.summary && (
+                <p className="text-xs text-muted">{data.summary.firstReportedIssue.summary}</p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-sky-200 dark:border-sky-900 bg-surface p-4 grid gap-1.5 border-l-4 border-l-sky-600">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                2 · Repair completion
+              </span>
+              <p className="font-semibold text-ink">
+                {latestCycle
+                  ? `Cycle #${latestCycle.cycleNumber} · ${latestCycle.contractor?.name ?? 'Municipal work'}`
+                  : 'No completed repair yet'}
+              </p>
+              <p className="text-xs text-muted">
+                {latestCycle
+                  ? `Completed ${dateTime(latestCycle.completedAt)}${
+                      latestCycle.expenditureInr != null
+                        ? ` · ${formatInr(latestCycle.expenditureInr)}`
+                        : ''
+                    }`
+                  : 'Assigned repair completion evidence will appear here once submitted.'}
+              </p>
+              {latestCycle?.notes && <p className="text-xs text-muted">{latestCycle.notes}</p>}
+            </div>
+
+            <div
+              className={
+                'rounded-xl border bg-surface p-4 grid gap-1.5 border-l-4 ' +
+                (latestCycle?.firstObservedAt
+                  ? 'border-red-200 dark:border-red-900 border-l-critical'
+                  : 'border-green-200 dark:border-green-900 border-l-success')
+              }
+            >
+              <span
+                className={
+                  'text-[11px] font-semibold uppercase tracking-wide ' +
+                  (latestCycle?.firstObservedAt ? 'text-critical' : 'text-success')
+                }
+              >
+                3 · Post-repair status
+              </span>
+              <p className="font-semibold text-ink">
+                {latestCycle?.firstObservedAt
+                  ? `Confirmed recurrence (${latestCycle.durationLabel})`
+                  : latestCycle
+                    ? 'Under observation'
+                    : data.summary.currentCondition}
+              </p>
+              <p className="text-xs text-muted">
+                {latestCycle?.firstObservedAt
+                  ? `Follow-up damage observed ${dateTime(latestCycle.firstObservedAt)} (${latestCycle.priorityLabel}).`
+                  : 'Interactive slider & ORB alignment activate when authorized case photos are accessible.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-dashed border-line bg-surface/60 px-3.5 py-2.5 text-xs text-muted flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <ImageOff size={14} className="shrink-0" />
+              Raw inspection photographs are visible only to case participants and authorised staff.
+            </span>
+            <Link to="/my-reports" className="text-link font-medium hover:underline">
+              Inspect case evidence queue →
+            </Link>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -93,7 +367,7 @@ export default function History() {
         description="Permanent road repair memory from the first report across every repair cycle and inspection."
       />
       {list.isPending ? (
-        <Loading />
+        <HistorySkeleton />
       ) : list.isError ? (
         <Failure retry={list.refetch} />
       ) : !sites.length ? (
@@ -106,361 +380,429 @@ export default function History() {
         </section>
       ) : (
         <div className="grid gap-5 min-w-0">
-          <div className="grid gap-5 xl:grid-cols-[minmax(310px,2fr)_3fr] items-start min-w-0">
-            <section className="panel p-5 grid gap-5 min-w-0">
-              <Field label="Road segment">
-                <select value={selected.id} onChange={(e) => setParams({ site: e.target.value })}>
-                  {sites.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.road}, {s.city}
-                      {s.landmark ? ' · ' + s.landmark : ''}
-                      {s.direction ? ' (' + s.direction + ')' : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+          <div className="grid gap-5 xl:grid-cols-[minmax(320px,420px)_1fr] items-start min-w-0">
+            <div className="grid gap-5 min-w-0">
+              <section className="panel p-5 grid gap-5 min-w-0">
+                <Field label="Road segment">
+                  <select value={selected.id} onChange={(e) => setParams({ site: e.target.value })}>
+                    {sites.map((s) => (
+                      <option value={s.id} key={s.id}>
+                        {s.road}, {s.city}
+                        {s.landmark ? ' · ' + s.landmark : ''}
+                        {s.direction ? ' (' + s.direction + ')' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
 
-              <div className="flex gap-3 text-sm">
-                <MapPinned className="text-link shrink-0 mt-0.5" />
-                <div className="min-w-0 flex-1 grid gap-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold text-base">
-                      {selected.road}, {selected.city}
-                    </h3>
-                    {selected.origin === 'seeded' && <span className="tag">Demo seed</span>}
-                  </div>
-                  <p className="text-muted">
-                    {selected.landmark || 'No landmark recorded'}
-                    {selected.direction ? ` · ${selected.direction}` : ''}
-                  </p>
-                  <p className="text-xs text-muted font-mono break-all">
-                    Segment ID: {selected.id}
-                  </p>
-                  <p className="text-muted text-xs">
-                    Coordinates: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
-                  </p>
-                  <Link
-                    to={'/live-map?site=' + selected.id}
-                    className="inline-block text-link font-medium mt-1"
-                  >
-                    View on map →
-                  </Link>
-                </div>
-              </div>
-
-              {summary && (
-                <div className="border-t border-line pt-4 grid gap-4 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted">Current condition</span>
-                    <span className="tag">{summary.currentCondition}</span>
-                  </div>
-                  {summary.priority && (
-                    <p className="text-xs rounded-lg bg-soft p-2.5 text-ink">
-                      Inspection priority: <b>{summary.priority.label}</b> — {summary.priority.reason}
+                <div className="flex gap-3 text-sm">
+                  <MapPinned className="text-link shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1 grid gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-base">
+                        {selected.road}, {selected.city}
+                      </h3>
+                      {selected.origin === 'seeded' && <span className="tag">Demo seed</span>}
+                    </div>
+                    <p className="text-muted">
+                      {selected.landmark || 'No landmark recorded'}
+                      {selected.direction ? ` · ${selected.direction}` : ''}
                     </p>
-                  )}
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-lg bg-surface border border-line p-3">
-                      <dt className="text-xs text-muted">Total complaints</dt>
-                      <dd className="text-lg font-semibold mt-0.5">
-                        {summary.totalComplaints.toLocaleString('en-IN')}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-surface border border-line p-3">
-                      <dt className="text-xs text-muted">Unique defects</dt>
-                      <dd className="text-lg font-semibold mt-0.5">
-                        {summary.uniqueDefectCount.toLocaleString('en-IN')}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-surface border border-line p-3">
-                      <dt className="text-xs text-muted">Confirmed recurring damage</dt>
-                      <dd className="text-lg font-semibold mt-0.5">
-                        {summary.confirmedRecurringCount.toLocaleString('en-IN')}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-surface border border-line p-3">
-                      <dt className="text-xs text-muted">Approved repairs</dt>
-                      <dd className="text-lg font-semibold mt-0.5">
-                        {summary.approvedRepairCount.toLocaleString('en-IN')}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="grid gap-4 min-w-0">
-                    <div className="text-xs text-muted grid gap-1.5 min-w-0">
-                      <p>
-                        <b className="text-ink">First reported:</b>{' '}
-                        {summary.firstReportedAt ? dateTime(summary.firstReportedAt) : 'No complaints yet'}
-                      </p>
-                      {summary.lastUpdatedAt && (
-                        <p>
-                          <b className="text-ink">Last updated:</b> {dateTime(summary.lastUpdatedAt)}
-                        </p>
-                      )}
-                      <p>
-                        <b className="text-ink">Assigned contractors:</b>{' '}
-                        {summary.contractors.length
-                          ? summary.contractors.map((c) => c.name).join(', ')
-                          : 'None assigned yet'}
-                      </p>
-                      <p>
-                        <b className="text-ink">Observed durability:</b>{' '}
-                        {summary.medianDurabilityDays == null
-                          ? summary.cyclesUnderObservation && summary.cyclesUnderObservation > 0
-                            ? `Under observation (${summary.cyclesUnderObservation} active cycle)`
-                            : 'No confirmed recurrence interval recorded'
-                          : summary.medianDurabilityDays < 1 && summary.medianDurabilityHours != null
-                            ? `${summary.medianDurabilityHours} hrs (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`
-                            : `${summary.medianDurabilityDays} days (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`}
-                      </p>
-                      {summary.warrantyReviewCount != null && summary.warrantyReviewCount > 0 && (
-                        <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                          <ShieldAlert size={13} />
-                          {summary.warrantyReviewCount} cycle(s): Potential warranty review required.
-                        </p>
-                      )}
-                      {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
-                        <div className="mt-1 rounded-lg border border-line bg-surface p-3 grid gap-1">
-                          <p className="font-semibold text-ink flex items-center gap-1.5">
-                            <IndianRupee size={13} className="text-link" />
-                            Recorded repair expenditure breakdown
-                          </p>
-                          <p>
-                            Total recorded: <b className="text-ink">{formatInr(summary.recordedExpenditureInr)}</b>
-                            {' · '}Repeated repair expenditure:{' '}
-                            <b className="text-ink">{formatInr(summary.repeatedRepairExpenditureInr ?? 0)}</b>
-                            {' · '}Recurrence-associated expenditure:{' '}
-                            <b className="text-ink">{formatInr(summary.recurrenceAssociatedExpenditureInr ?? 0)}</b>
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            Recorded figures summarize verified municipal bills for accountability transparency without automated attribution.
-                          </p>
-                        </div>
-                      )}
-                      <div className="pt-1 flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="max-w-full whitespace-normal h-auto py-1.5"
-                          asChild
-                        >
-                          <Link to={`/roads/${summary.id}`}>
-                            <ExternalLink size={14} />
-                            Open public road passport
-                          </Link>
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="max-w-full whitespace-normal h-auto py-1.5"
-                          asChild
-                        >
-                          <a
-                            href={`/api/sites/${summary.id}/report.pdf`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <FileDown size={14} />
-                            Download Public PDF Report
-                          </a>
-                        </Button>
-                      </div>
-                    </div>
-                    <QrCodeBox
-                      url={
-                        typeof window !== 'undefined'
-                          ? `${window.location.origin}/roads/${summary.id}`
-                          : `/roads/${summary.id}`
-                      }
-                      label={`RoadWatch Passport · ${summary.road}`}
-                    />
-                  </div>
-                  {summary.healthBreakdown && (
-                    <RoadHealthExplainCard breakdown={summary.healthBreakdown} />
-                  )}
-                  {summary.inspectionRisk && (
-                    <InspectionRiskExplainCard risk={summary.inspectionRisk} />
-                  )}
-                </div>
-              )}
-            </section>
-
-            <section className="panel p-5 sm:p-6 grid gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-semibold">Location timeline</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      ['ALL', 'All events'],
-                      ['COMPLAINTS', 'Complaints'],
-                      ['REPAIRS', 'Repairs'],
-                      ['INSPECTIONS', 'Inspections & Recurrence'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <Button
-                      key={key}
-                      type="button"
-                      size="sm"
-                      variant={filter === key ? 'default' : 'outline'}
-                      onClick={() => setFilter(key)}
+                    <p className="text-xs text-muted font-mono break-all">
+                      Segment ID: {selected.id}
+                    </p>
+                    <p className="text-muted text-xs">
+                      Coordinates: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                    </p>
+                    <Link
+                      to={'/live-map?site=' + selected.id}
+                      className="inline-block text-link font-medium mt-1"
                     >
-                      {label}
-                    </Button>
-                  ))}
+                      View on map →
+                    </Link>
+                  </div>
                 </div>
-              </div>
 
-              {isPending ? (
-                <Loading />
-              ) : isError ? (
-                <Failure retry={refetch} />
-              ) : !timeline.length ? (
-                <p className="text-sm text-muted">No matching events recorded for this road segment.</p>
-              ) : (
-                <ol>
-                  {timeline.map((event) => {
-                    const expanded = expandedId === event.id
-                    return (
-                      <li
-                        className="ml-2 pl-6 relative border-l border-line pb-6 last:pb-1 last:border-transparent"
-                        key={event.id}
-                      >
-                        <span className="absolute -left-1.5 top-1.5 size-3 rounded-full bg-primary ring-4 ring-soft" />
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <h4 className="text-[15px] font-semibold">{event.title}</h4>
-                            <p className="text-muted text-xs mt-1">
-                              {dateTime(event.time)} · Responsible role: <b className="text-ink">{event.role}</b>
-                              {event.origin === 'seeded' ? ' · Demo seed' : ''}
+                {summary && (
+                  <div className="border-t border-line pt-4 grid gap-4 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted">Current condition</span>
+                      <span className="tag">{summary.currentCondition}</span>
+                    </div>
+                    {summary.priority && (
+                      <p className="text-xs rounded-lg bg-soft p-2.5 text-ink">
+                        Inspection priority: <b>{summary.priority.label}</b> — {summary.priority.reason}
+                      </p>
+                    )}
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-lg bg-surface border border-line p-3">
+                        <dt className="text-xs text-muted">Total complaints</dt>
+                        <dd className="text-lg font-semibold mt-0.5">
+                          {summary.totalComplaints.toLocaleString('en-IN')}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg bg-surface border border-line p-3">
+                        <dt className="text-xs text-muted">Unique defects</dt>
+                        <dd className="text-lg font-semibold mt-0.5">
+                          {summary.uniqueDefectCount.toLocaleString('en-IN')}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg bg-surface border border-line p-3">
+                        <dt className="text-xs text-muted">Confirmed recurring damage</dt>
+                        <dd className="text-lg font-semibold mt-0.5">
+                          {summary.confirmedRecurringCount.toLocaleString('en-IN')}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg bg-surface border border-line p-3">
+                        <dt className="text-xs text-muted">Approved repairs</dt>
+                        <dd className="text-lg font-semibold mt-0.5">
+                          {summary.approvedRepairCount.toLocaleString('en-IN')}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="grid gap-4 min-w-0">
+                      <div className="text-xs text-muted grid gap-1.5 min-w-0">
+                        <p>
+                          <b className="text-ink">First reported:</b>{' '}
+                          {summary.firstReportedAt ? dateTime(summary.firstReportedAt) : 'No complaints yet'}
+                        </p>
+                        {summary.lastUpdatedAt && (
+                          <p>
+                            <b className="text-ink">Last updated:</b> {dateTime(summary.lastUpdatedAt)}
+                          </p>
+                        )}
+                        <p>
+                          <b className="text-ink">Assigned contractors:</b>{' '}
+                          {summary.contractors.length
+                            ? summary.contractors.map((c) => c.name).join(', ')
+                            : 'None assigned yet'}
+                        </p>
+                        <p>
+                          <b className="text-ink">Observed durability:</b>{' '}
+                          {summary.medianDurabilityDays == null
+                            ? summary.cyclesUnderObservation && summary.cyclesUnderObservation > 0
+                              ? `Under observation (${summary.cyclesUnderObservation} active cycle)`
+                              : 'No confirmed recurrence interval recorded'
+                            : summary.medianDurabilityDays < 1 && summary.medianDurabilityHours != null
+                              ? `${summary.medianDurabilityHours} hrs (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`
+                              : `${summary.medianDurabilityDays} days (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`}
+                        </p>
+                        {summary.warrantyReviewCount != null && summary.warrantyReviewCount > 0 && (
+                          <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                            <ShieldAlert size={13} />
+                            {summary.warrantyReviewCount} cycle(s): Potential warranty review required.
+                          </p>
+                        )}
+                        {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
+                          <div className="mt-1 rounded-lg border border-line bg-surface p-3 grid gap-1">
+                            <p className="font-semibold text-ink flex items-center gap-1.5">
+                              <IndianRupee size={13} className="text-link" />
+                              Recorded repair expenditure breakdown
+                            </p>
+                            <p>
+                              Total recorded: <b className="text-ink">{formatInr(summary.recordedExpenditureInr)}</b>
+                              {' · '}Repeated repair expenditure:{' '}
+                              <b className="text-ink">{formatInr(summary.repeatedRepairExpenditureInr ?? 0)}</b>
+                              {' · '}Recurrence-associated expenditure:{' '}
+                              <b className="text-ink">{formatInr(summary.recurrenceAssociatedExpenditureInr ?? 0)}</b>
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              Recorded figures summarize verified municipal bills for accountability transparency without automated attribution.
                             </p>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="tag">{event.status}</span>
-                            {(event.details || event.hasEvidence) && (
-                              <button
-                                type="button"
-                                onClick={() => setExpandedId(expanded ? null : event.id)}
-                                className="text-xs text-link font-medium"
-                              >
-                                {expanded ? 'Hide details' : 'Details'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        {(expanded || event.kind === 'RECURRENCE_CONFIRMATION' || event.kind === 'RECURRENCE_OBSERVATION') && (
-                          <div className="mt-2.5 rounded-lg bg-surface border border-line p-3 text-xs sm:text-sm grid gap-1">
-                            {event.details && <p>{event.details}</p>}
-                            <TimelineImage
-                              imageId={event.evidenceImageId}
-                              hasEvidence={event.hasEvidence}
-                            />
-                          </div>
                         )}
-                      </li>
-                    )
-                  })}
-                </ol>
+                        <div className="pt-1 flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="max-w-full whitespace-normal h-auto py-1.5"
+                            asChild
+                          >
+                            <Link to={`/roads/${summary.id}`}>
+                              <ExternalLink size={14} />
+                              Open public road passport
+                            </Link>
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="max-w-full whitespace-normal h-auto py-1.5"
+                            asChild
+                          >
+                            <a
+                              href={`/api/sites/${summary.id}/report.pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <FileDown size={14} />
+                              Download Public PDF Report
+                            </a>
+                          </Button>
+                        </div>
+                      </div>
+                      <QrCodeBox
+                        url={
+                          typeof window !== 'undefined'
+                            ? `${window.location.origin}/roads/${summary.id}`
+                            : `/roads/${summary.id}`
+                        }
+                        label={`RoadWatch Passport · ${summary.road}`}
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {summary?.healthBreakdown && (
+                <RoadHealthExplainCard breakdown={summary.healthBreakdown} />
               )}
-            </section>
-          </div>
-
-          {data && data.recurrenceAlerts.length > 0 && (
-            <section className="grid gap-4">
-              <h3 className="font-semibold text-lg">Recurrence alerts for this road segment</h3>
-              {data.recurrenceAlerts.map((alert) => (
-                <RecurrenceAlert key={alert.reportId} alert={alert} siteId={selected.id} />
-              ))}
-            </section>
-          )}
-
-          {data && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <section className="panel p-5 grid gap-4">
-                <h3 className="font-semibold flex items-center gap-2">
-                  <Wrench size={18} className="text-link" />
-                  Repair history & durability cycles
-                </h3>
-                {!data.cycles.length ? (
-                  <p className="text-sm text-muted">No approved repairs completed on this road segment yet.</p>
-                ) : (
-                  <div className="grid gap-3">
-                    {data.cycles.map((cycle) => (
-                      <div key={cycle.repairId} className="rounded-xl border border-line bg-surface p-4 text-sm grid gap-1.5">
-                        <div className="flex flex-wrap justify-between gap-2 items-center">
-                          <span className="font-semibold">
-                            Repair Cycle #{cycle.cycleNumber} · {cycle.contractor?.name ?? 'Unrecorded contractor'}
-                          </span>
-                          <span className="tag">
-                            {cycle.status === 'RECURRENCE_CONFIRMED'
-                              ? `Recurrence · ${cycle.durationLabel}`
-                              : cycle.status === 'PENDING_OBSERVATION'
-                                ? 'Possible recurrence pending review'
-                                : 'No confirmed recurrence recorded'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted">
-                          Completed {dateTime(cycle.completedAt)}
-                          {cycle.observationWindowEnd
-                            ? ` · Window closed ${dateTime(cycle.observationWindowEnd)}`
-                            : ' · Under ongoing observation'}
-                          {cycle.expenditureInr != null ? ` · Cost: ${formatInr(cycle.expenditureInr)}` : ''}
-                          {cycle.contractRef ? ` · Contract: ${cycle.contractRef}` : ''}
-                          {cycle.warrantyMonths != null ? ` · Warranty: ${cycle.warrantyMonths} months` : ''}
-                        </p>
-                        <p className="text-xs">{cycle.notes}</p>
-                        {cycle.warrantyReviewRequired && (
-                          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                            <ShieldAlert size={13} />
-                            {cycle.warrantyNotice ?? 'Potential warranty review required.'}
-                          </p>
-                        )}
-                        {cycle.firstObservedAt && (
-                          <p className="text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-1.5 mt-1">
-                            <Clock size={13} />
-                            Earliest confirmed damage observed {dateTime(cycle.firstObservedAt)} ({cycle.durationLabel} · {cycle.priorityLabel})
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="panel p-5 grid gap-4">
-                <h3 className="font-semibold flex items-center gap-2">
-                  <ClipboardCheck size={18} className="text-link" />
-                  Inspection history
-                </h3>
-                {!summary?.inspections.length ? (
-                  <p className="text-sm text-muted">No scheduled or completed site inspections recorded yet.</p>
-                ) : (
-                  <div className="grid gap-3">
-                    {summary.inspections.map((ins) => (
-                      <div key={ins.id} className="rounded-xl border border-line bg-surface p-4 text-sm grid gap-1">
-                        <div className="flex flex-wrap justify-between gap-2 items-center">
-                          <span className="font-medium flex items-center gap-1.5">
-                            <ShieldCheck size={15} className="text-link" />
-                            Scheduled {dateTime(ins.scheduledAt)}
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ins.intervalDays != null && (
-                              <span className="tag">{ins.intervalDays}-day follow-up</span>
-                            )}
-                            <span className="tag">{ins.inspectedAt ? 'Completed' : 'Scheduled'}</span>
-                          </div>
-                        </div>
-                        {ins.inspectedAt ? (
-                          <p className="text-xs text-muted">
-                            Visited {dateTime(ins.inspectedAt)} · {ins.findings}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted">Awaiting inspector visit findings.</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
             </div>
-          )}
+
+            <div className="grid gap-5 min-w-0">
+              <section className="panel p-5 sm:p-6 grid gap-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-base sm:text-lg">Location timeline</h3>
+                    <p className="text-xs text-muted mt-0.5">
+                      Color-coded chronological history across initial defects, repairs, inspections, and repeat failures.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['ALL', 'All events'],
+                        ['COMPLAINTS', 'Complaints'],
+                        ['REPAIRS', 'Repairs'],
+                        ['INSPECTIONS', 'Inspections & Recurrence'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <Button
+                        key={key}
+                        type="button"
+                        size="sm"
+                        variant={filter === key ? 'default' : 'outline'}
+                        onClick={() => setFilter(key)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
+                  {legendStages.map((s) => (
+                    <span key={s.label} className="inline-flex items-center gap-1.5 font-medium text-muted">
+                      <span className={`size-2.5 rounded-full ${s.dot}`} />
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+
+                {isPending ? (
+                  <HistorySkeleton />
+                ) : isError ? (
+                  <Failure retry={refetch} />
+                ) : !timeline.length ? (
+                  <p className="text-sm text-muted">No matching events recorded for this road segment.</p>
+                ) : (
+                  <ol className="relative pl-4 sm:pl-5 grid gap-4">
+                    {timeline.map((event) => {
+                      const expanded = expandedId === event.id
+                      const stage = stageForEvent(event.kind)
+                      const Icon = stage.icon
+                      const showBody =
+                        expanded ||
+                        event.kind === 'RECURRENCE_CONFIRMATION' ||
+                        event.kind === 'RECURRENCE_OBSERVATION'
+                      return (
+                        <li
+                          className="relative pl-6 pb-2 border-l-2 border-line last:border-l-transparent"
+                          key={event.id}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`absolute -left-[15px] top-1 size-7 rounded-full grid place-items-center ${stage.dotClass}`}
+                          >
+                            <Icon size={14} />
+                          </span>
+                          <div
+                            className={`rounded-xl border border-line bg-surface/80 p-3.5 sm:p-4 transition hover:border-blue-300 ${stage.cardAccent}`}
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                  <span className={`tag text-[11px] ${stage.badgeClass}`}>
+                                    {stage.stageLabel}
+                                  </span>
+                                  {event.cycleNumber != null && (
+                                    <span className="tag text-[11px]">Cycle #{event.cycleNumber}</span>
+                                  )}
+                                  {event.origin === 'seeded' && (
+                                    <span className="tag text-[11px]">Demo seed</span>
+                                  )}
+                                </div>
+                                <h4 className="text-[15px] font-semibold leading-snug">
+                                  {event.title}
+                                </h4>
+                                <p className="text-muted text-xs mt-1">
+                                  {dateTime(event.time)} · Responsible role:{' '}
+                                  <b className="text-ink">{event.role}</b>
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="tag">{event.status}</span>
+                                {(event.details || event.hasEvidence) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedId(expanded ? null : event.id)}
+                                    className="text-xs text-link font-semibold hover:underline"
+                                  >
+                                    {expanded ? 'Hide details' : 'Details'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {showBody && (
+                              <div className="mt-3 pt-2.5 border-t border-line/70 text-xs sm:text-sm grid gap-1.5">
+                                {event.details && <p className="leading-relaxed">{event.details}</p>}
+                                <TimelineImage
+                                  imageId={event.evidenceImageId}
+                                  hasEvidence={event.hasEvidence}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              {data && <EvidenceComparisonStage data={data} />}
+
+              {data && data.recurrenceAlerts.length > 0 && (
+                <section className="grid gap-4">
+                  <h3 className="font-semibold text-lg">Recurrence alerts for this road segment</h3>
+                  {data.recurrenceAlerts.map((alert) => (
+                    <RecurrenceAlert key={alert.reportId} alert={alert} siteId={selected.id} />
+                  ))}
+                </section>
+              )}
+
+              {data && (
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <section className="panel p-5 grid gap-4">
+                    <h3 className="font-semibold flex items-center gap-2">
+                      <Wrench size={18} className="text-link" />
+                      Repair history &amp; durability cycles
+                    </h3>
+                    {!data.cycles.length ? (
+                      <p className="text-sm text-muted">
+                        No approved repairs completed on this road segment yet.
+                      </p>
+                    ) : (
+                      <div className="grid gap-3">
+                        {data.cycles.map((cycle) => (
+                          <div
+                            key={cycle.repairId}
+                            className="rounded-xl border border-line bg-surface p-4 text-sm grid gap-1.5"
+                          >
+                            <div className="flex flex-wrap justify-between gap-2 items-center">
+                              <span className="font-semibold">
+                                Repair Cycle #{cycle.cycleNumber} ·{' '}
+                                {cycle.contractor?.name ?? 'Unrecorded contractor'}
+                              </span>
+                              <span className="tag">
+                                {cycle.status === 'RECURRENCE_CONFIRMED'
+                                  ? `Recurrence · ${cycle.durationLabel}`
+                                  : cycle.status === 'PENDING_OBSERVATION'
+                                    ? 'Possible recurrence pending review'
+                                    : 'No confirmed recurrence recorded'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-muted">
+                              Completed {dateTime(cycle.completedAt)}
+                              {cycle.observationWindowEnd
+                                ? ` · Window closed ${dateTime(cycle.observationWindowEnd)}`
+                                : ' · Under ongoing observation'}
+                              {cycle.expenditureInr != null
+                                ? ` · Cost: ${formatInr(cycle.expenditureInr)}`
+                                : ''}
+                              {cycle.contractRef ? ` · Contract: ${cycle.contractRef}` : ''}
+                              {cycle.warrantyMonths != null
+                                ? ` · Warranty: ${cycle.warrantyMonths} months`
+                                : ''}
+                            </p>
+                            <p className="text-xs">{cycle.notes}</p>
+                            {cycle.warrantyReviewRequired && (
+                              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                <ShieldAlert size={13} />
+                                {cycle.warrantyNotice ?? 'Potential warranty review required.'}
+                              </p>
+                            )}
+                            {cycle.firstObservedAt && (
+                              <p className="text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-1.5 mt-1">
+                                <Clock size={13} />
+                                Earliest confirmed damage observed {dateTime(cycle.firstObservedAt)}{' '}
+                                ({cycle.durationLabel} · {cycle.priorityLabel})
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="panel p-5 grid gap-4">
+                    <h3 className="font-semibold flex items-center gap-2">
+                      <ClipboardCheck size={18} className="text-link" />
+                      Inspection history
+                    </h3>
+                    {!summary?.inspections.length ? (
+                      <p className="text-sm text-muted">
+                        No scheduled or completed site inspections recorded yet.
+                      </p>
+                    ) : (
+                      <div className="grid gap-3">
+                        {summary.inspections.map((ins) => (
+                          <div
+                            key={ins.id}
+                            className="rounded-xl border border-line bg-surface p-4 text-sm grid gap-1"
+                          >
+                            <div className="flex flex-wrap justify-between gap-2 items-center">
+                              <span className="font-medium flex items-center gap-1.5">
+                                <ShieldCheck size={15} className="text-link" />
+                                Scheduled {dateTime(ins.scheduledAt)}
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {ins.intervalDays != null && (
+                                  <span className="tag">{ins.intervalDays}-day follow-up</span>
+                                )}
+                                <span className="tag">
+                                  {ins.inspectedAt ? 'Completed' : 'Scheduled'}
+                                </span>
+                              </div>
+                            </div>
+                            {ins.inspectedAt ? (
+                              <p className="text-xs text-muted">
+                                Visited {dateTime(ins.inspectedAt)} · {ins.findings}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-muted">Awaiting inspector visit findings.</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+
+              {summary?.inspectionRisk && (
+                <InspectionRiskExplainCard risk={summary.inspectionRisk} />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </>

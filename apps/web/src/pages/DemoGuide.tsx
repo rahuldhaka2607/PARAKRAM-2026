@@ -18,10 +18,12 @@ import { dateTime } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ErrorText } from '@/components/Forms'
 import { Failure, Heading, Loading } from '@/components/Common'
+import { useToast } from '@/components/Toast'
 
 export default function DemoGuide() {
   const { t, lang } = useI18n()
   const client = useQueryClient()
+  const { toast } = useToast()
 
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['demo-story'],
@@ -32,6 +34,12 @@ export default function DemoGuide() {
   const runAction = useAction(async (action: 'reset' | 'next' | 'complete') => {
     const res = await api<DemoStoryState>('/demo/story', 'POST', { action })
     client.setQueryData(['demo-story'], res)
+    toast(
+      action === 'reset'
+        ? 'Demo story reset cleanly'
+        : `Guided demo step ${res.currentStep}/7 active`,
+      { description: res.summary, tone: 'info' },
+    )
     return res
   })
 

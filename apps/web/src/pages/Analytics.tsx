@@ -78,7 +78,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-5 min-w-0">
       <Heading
         title={recurrence ? 'Recurrence & Road Health Analytics' : 'Contractor Analytics'}
         description={
@@ -192,7 +192,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
           </div>
 
           {!recurrence ? (
-            <section className="panel p-4 sm:p-6 grid gap-4">
+            <section className="panel p-4 sm:p-6 grid gap-4 min-w-0">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="font-semibold text-base flex items-center gap-2">
@@ -320,8 +320,8 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
             </section>
           ) : null}
 
-          <div className="grid xl:grid-cols-2 gap-5">
-            <section className="panel p-4 sm:p-5 grid gap-3">
+          <div className="grid xl:grid-cols-2 gap-5 min-w-0">
+            <section className="panel p-4 sm:p-5 grid gap-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm sm:text-base">
                   Monthly complaints, repairs &amp; recurrences
@@ -339,7 +339,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
               )}
             </section>
 
-            <section className="panel p-4 sm:p-5 grid gap-3">
+            <section className="panel p-4 sm:p-5 grid gap-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm sm:text-base">Repair completion distribution</h3>
                 <span className="text-xs text-muted">
@@ -355,7 +355,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
               )}
             </section>
 
-            <section className="panel p-4 sm:p-5 grid gap-3">
+            <section className="panel p-4 sm:p-5 grid gap-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm sm:text-base">Damage category distribution</h3>
                 <span className="text-xs text-muted">
@@ -371,7 +371,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
               )}
             </section>
 
-            <section className="panel p-4 sm:p-5 grid gap-3">
+            <section className="panel p-4 sm:p-5 grid gap-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm sm:text-base">Road health score distribution</h3>
                 <span className="text-xs text-muted">
@@ -388,7 +388,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
             </section>
           </div>
 
-          <section className="panel p-4 sm:p-5 grid gap-3">
+          <section className="panel p-4 sm:p-5 grid gap-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold text-sm sm:text-base">
                   Location-wise recorded expenditure (₹ INR)
@@ -404,7 +404,7 @@ export default function Analytics({ recurrence = false }: { recurrence?: boolean
                 Recorded expenditures reflect verified contract/work-bill amounts entered on repair records and do not label expenditure as waste, corruption, or fraud.
               </p>
             {data.cityExpenditure.length ? (
-              <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4 items-center">
+              <div className="grid lg:grid-cols-[1.2fr_1fr] gap-4 items-center min-w-0">
                 <Suspense fallback={<Loading />}>
                   <ExpenditureChart data={data.cityExpenditure} />
                 </Suspense>

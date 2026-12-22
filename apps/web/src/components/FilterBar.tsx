@@ -186,13 +186,13 @@ export function FilterBar({
 
       <div
         className={
-          (compactMobile && !expanded ? 'hidden md:grid ' : 'grid ') +
-          'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 text-sm'
+          (compactMobile && !expanded ? 'hidden md:flex ' : 'flex ') +
+          'flex-wrap gap-2.5 text-sm items-end'
         }
       >
         <select
           aria-label="Filter by city"
-          className="control"
+          className="control flex-[1_1_170px]"
           value={filters.city ?? ''}
           onChange={(e) => patch('city', e.target.value)}
         >
@@ -207,7 +207,7 @@ export function FilterBar({
         {roads.length > 0 && (
           <select
             aria-label="Filter by road"
-            className="control"
+            className="control flex-[1_1_180px]"
             value={filters.siteId ?? ''}
             onChange={(e) => patch('siteId', e.target.value)}
           >
@@ -222,7 +222,7 @@ export function FilterBar({
 
         <select
           aria-label="Filter by damage category"
-          className="control"
+          className="control flex-[1_1_180px]"
           value={filters.category ?? ''}
           onChange={(e) => patch('category', e.target.value)}
         >
@@ -236,7 +236,7 @@ export function FilterBar({
 
         <select
           aria-label="Filter by severity"
-          className="control"
+          className="control flex-[1_1_170px]"
           value={filters.severity ?? ''}
           onChange={(e) => patch('severity', e.target.value)}
         >
@@ -251,7 +251,7 @@ export function FilterBar({
         {showStatus && (
           <select
             aria-label="Filter by complaint status"
-            className="control"
+            className="control flex-[1_1_170px]"
             value={filters.status ?? ''}
             onChange={(e) => patch('status', e.target.value)}
           >
@@ -267,7 +267,7 @@ export function FilterBar({
 
         <select
           aria-label="Filter by recurrence"
-          className="control"
+          className="control flex-[1.2_1_210px]"
           value={filters.recurrence ?? 'ALL'}
           onChange={(e) => patch('recurrence', e.target.value)}
         >
@@ -281,7 +281,7 @@ export function FilterBar({
         {contractors && contractors.length > 0 && (
           <select
             aria-label="Filter by contractor"
-            className="control"
+            className="control flex-[1_1_180px]"
             value={filters.contractorId ?? ''}
             onChange={(e) => patch('contractorId', e.target.value)}
           >
@@ -294,7 +294,7 @@ export function FilterBar({
           </select>
         )}
 
-        <label className="grid gap-1 text-xs text-muted">
+        <label className="grid gap-1 text-xs text-muted flex-[1_1_155px]">
           <span>{t('from_date')}</span>
           <input
             aria-label="From date"
@@ -305,7 +305,7 @@ export function FilterBar({
           />
         </label>
 
-        <label className="grid gap-1 text-xs text-muted">
+        <label className="grid gap-1 text-xs text-muted flex-[1_1_155px]">
           <span>{t('to_date')}</span>
           <input
             aria-label="To date"
