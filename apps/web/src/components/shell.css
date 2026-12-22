@@ -182,6 +182,7 @@
   }
   .work-area {
     margin-left: 0;
+    transition: none;
   }
   .topbar .mobile-toggle {
     display: inline-flex;

@@ -1,3 +1,4 @@
+import type { Role } from '@roadwatch/contracts'
 import {
   ChartNoAxesCombined,
   Map,
@@ -38,3 +39,27 @@ export const groups = [
   },
 ]
 export const pages = groups.flatMap((g) => g.pages)
+
+export function workTitle(role?: Role) {
+  return role === 'ADMINISTRATOR'
+    ? 'All complaints'
+    : role === 'MUNICIPAL_OFFICER'
+      ? 'Assigned complaints'
+      : role === 'INSPECTOR'
+        ? 'Inspections'
+        : 'My Reports'
+}
+export function navigationFor(role?: Role) {
+  const admin = ['/admin', '/contractor-analytics', '/recurrence-analytics']
+  return groups.map((g) => ({
+    ...g,
+    pages: g.pages
+      .filter((p) => {
+        if (admin.includes(p.path)) return role === 'ADMINISTRATOR'
+        if (p.path === '/report-damage') return !role || role === 'CITIZEN'
+        if (p.path === '/repair-verification') return role === 'CITIZEN' || role === 'INSPECTOR'
+        return true
+      })
+      .map((p) => (p.path === '/my-reports' ? { ...p, title: workTitle(role) } : p)),
+  }))
+}

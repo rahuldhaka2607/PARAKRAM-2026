@@ -1,0 +1,158 @@
+.auth-screen {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1.04fr;
+  background: var(--card);
+}
+.auth-content {
+  padding: 36px clamp(32px, 5vw, 90px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 46px;
+}
+.auth-main {
+  margin: auto;
+  width: 100%;
+  max-width: 414px;
+}
+.auth-main h1 {
+  font-size: clamp(32px, 3vw, 40px);
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+  font-weight: 740;
+}
+.auth-art {
+  margin: 22px 22px 22px 0;
+  border-radius: 24px;
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, transparent 42%, #071835e8 100%),
+    url('/city.webp') 63% center/cover;
+}
+.auth-art > div {
+  position: absolute;
+  bottom: 7%;
+  left: 8%;
+  color: white;
+}
+.auth-art p {
+  font-size: clamp(36px, 4vw, 72px);
+  line-height: 1.06;
+  font-weight: 740;
+  letter-spacing: -0.055em;
+  margin-top: 18px;
+}
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 570;
+}
+.field :is(input, textarea, select),
+.control {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 440;
+  color: var(--ink);
+  background: var(--card);
+  padding: 10px 12px;
+  transition: border-color 0.15s;
+  box-shadow: 0 1px 2px #0f172a05;
+}
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.76;
+}
+.field small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 440;
+}
+.field input::file-selector-button {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 610;
+  margin-right: 10px;
+}
+.field :is(input, textarea, select):hover {
+  border-color: #95b6eb;
+}
+.field select:focus-visible,
+.field textarea:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+.demo-chip,
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--link);
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 620;
+  border-radius: 8px;
+  padding: 5px 10px;
+  line-height: 1.4;
+}
+.demo-chip {
+  color: #874808;
+  background: #fff5da;
+  margin-bottom: 16px;
+}
+.form-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.profile-trigger b {
+  max-width: 145px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.page p,
+.page h3,
+.page h4,
+.page dd,
+.page a {
+  overflow-wrap: anywhere;
+}
+.panel h3 {
+  letter-spacing: -0.025em;
+}
+@media (max-width: 800px) {
+  .auth-screen {
+    grid-template-columns: 100%;
+  }
+  .auth-art {
+    display: none;
+  }
+  .auth-content {
+    padding: 28px 6%;
+    gap: 38px;
+  }
+  .auth-main h1 {
+    font-size: 33px;
+  }
+}
+@media (max-width: 580px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .field :is(input, textarea, select),
+  .control {
+    font-size: 16px;
+  }
+}

@@ -15,7 +15,10 @@
     "generate": "node scripts/generate.mjs",
     "build": "npm run generate && npm run build -w @roadwatch/contracts && npm run build -w @roadwatch/api && npm run build -w @roadwatch/web",
     "test": "npm run test -w @roadwatch/api && node scripts/vision-tests.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:demo": "node scripts/dev.mjs --demo",
+    "db:seed": "node scripts/dev.mjs --seed",
+    "admin:create": "node scripts/dev.mjs --create-admin"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

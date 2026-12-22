@@ -1,3 +1,5 @@
+import { useSession } from '@/lib/session'
+import { navigationFor, workTitle } from '@/lib/navigation'
 import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -28,6 +30,8 @@ const quick = [
 ]
 
 export default function Dashboard() {
+  const { data: user } = useSession()
+  const links = navigationFor(user?.role).flatMap((g) => g.pages)
   const { data, isPending, isError, refetch } = useDashboard()
   const stats = [
     {
@@ -43,7 +47,7 @@ export default function Dashboard() {
       colour: 'bg-amber-50 text-amber-700',
     },
     {
-      name: 'Repairs recorded',
+      name: 'Approved repairs',
       icon: Wrench,
       value: data?.repairs,
       colour: 'bg-green-50 text-green-700',
@@ -62,9 +66,18 @@ export default function Dashboard() {
         description={'Road network overview · ' + indianDate.format(new Date())}
       >
         <Button asChild>
-          <Link to="/report-damage">
-            <Camera />
-            Report Damage
+          <Link to={!user || user.role === 'CITIZEN' ? '/report-damage' : '/my-reports'}>
+            {!user || user.role === 'CITIZEN' ? (
+              <>
+                <Camera />
+                Report Damage
+              </>
+            ) : (
+              <>
+                <Files />
+                {workTitle(user.role)}
+              </>
+            )}
           </Link>
         </Button>
       </Heading>
@@ -107,7 +120,7 @@ export default function Dashboard() {
                   to="/my-reports"
                   className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                 >
-                  My reports
+                  {workTitle(user?.role)}
                   <ArrowUpRight size={15} />
                 </Link>
               </div>
@@ -133,7 +146,7 @@ export default function Dashboard() {
                 <Empty
                   icon={<Scene index={0} />}
                   title="No damage reports yet"
-                  description="New reports will appear here once submissions open."
+                  description="Reports from citizens will appear here."
                 />
               )}
             </section>
@@ -142,19 +155,21 @@ export default function Dashboard() {
                 <h3>Quick access</h3>
               </div>
               <div className="px-4 pb-4">
-                {quick.map(({ icon: Icon, title, to }) => (
-                  <Link
-                    key={to}
-                    to={to}
-                    className="flex gap-3 items-center p-2.5 rounded-xl hover:bg-surface text-sm font-medium"
-                  >
-                    <span className="rounded-lg p-2 bg-soft text-link">
-                      <Icon size={18} />
-                    </span>
-                    {title}
-                    <ChevronRight className="ml-auto text-muted" size={16} />
-                  </Link>
-                ))}
+                {quick
+                  .filter((link) => links.some((p) => p.path === link.to))
+                  .map(({ icon: Icon, title, to }) => (
+                    <Link
+                      key={to}
+                      to={to}
+                      className="flex gap-3 items-center p-2.5 rounded-xl hover:bg-surface text-sm font-medium"
+                    >
+                      <span className="rounded-lg p-2 bg-soft text-link">
+                        <Icon size={18} />
+                      </span>
+                      {title}
+                      <ChevronRight className="ml-auto text-muted" size={16} />
+                    </Link>
+                  ))}
               </div>
             </section>
             <section className="panel">

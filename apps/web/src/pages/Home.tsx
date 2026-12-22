@@ -1,3 +1,5 @@
+import { workTitle } from '@/lib/navigation'
+import { useSession } from '@/lib/session'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -39,14 +41,14 @@ const features = [
   {
     icon: ChartNoAxesCombined,
     title: 'Recurrence analytics',
-    text: 'See how long it took for damage to be observed again after a repair.',
+    text: 'Administrators can compare reports and approved repairs by city. Recurrence intervals are planned.',
     to: '/recurrence-analytics',
   },
 ]
 const questions = [
   [
     'How do I flag a damaged road?',
-    'Choose Report Road Damage to see what you’ll need. When submissions open, you’ll be able to add a photo, a location and a short description.',
+    'Log in as a citizen and choose Report Road Damage. Select a road or enter its coordinates, add a clear photo and describe the damage. Follow updates in My Reports.',
   ],
   [
     'What happens after a repair?',
@@ -58,6 +60,7 @@ const questions = [
   ],
 ]
 function Navigation() {
+  const { data: user } = useSession()
   const [open, setOpen] = useState(false)
   return (
     <header className="landing-nav">
@@ -75,13 +78,16 @@ function Navigation() {
           <a href="#features">Features</a>
           <a href="#how-it-works">How it works</a>
           <Link to="/live-map">Live Map</Link>
-          <Link className="mobile-login" to="/login">
-            Log in
+          <Link className="mobile-login" to={user ? '/settings' : '/login'}>
+            {user ? 'My profile' : 'Log in'}
           </Link>
         </nav>
         <div className="flex items-center gap-2 sm:gap-5 lg:gap-7">
-          <Link className="desktop-login text-[15px] font-semibold hover:text-blue-600" to="/login">
-            Log in
+          <Link
+            className="desktop-login text-[15px] font-semibold hover:text-blue-600"
+            to={user ? '/settings' : '/login'}
+          >
+            {user ? 'My profile' : 'Log in'}
           </Link>
           <Button asChild className="nav-dashboard">
             <Link to="/dashboard">
@@ -105,6 +111,8 @@ function Navigation() {
   )
 }
 export default function Home() {
+  const { data: user } = useSession()
+  const staff = user && user.role !== 'CITIZEN'
   return (
     <div className="landing" id="top">
       <Navigation />
@@ -131,9 +139,18 @@ export default function Home() {
               </p>
               <div className="hero-actions">
                 <Button size="lg" asChild>
-                  <Link to="/report-damage">
-                    <Camera />
-                    Report Road Damage
+                  <Link to={staff ? '/my-reports' : '/report-damage'}>
+                    {staff ? (
+                      <>
+                        <History />
+                        {workTitle(user.role)}
+                      </>
+                    ) : (
+                      <>
+                        <Camera />
+                        Report Road Damage
+                      </>
+                    )}
                   </Link>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
@@ -205,7 +222,7 @@ export default function Home() {
           <nav aria-label="Footer">
             <Link to="/live-map">Live Map</Link>
             <Link to="/dashboard">Dashboard</Link>
-            <Link to="/register">Register</Link>
+            <Link to={user ? '/settings' : '/register'}>{user ? 'My profile' : 'Register'}</Link>
           </nav>
         </div>
       </footer>

@@ -1,3 +1,4 @@
+import { useSession } from '@/lib/session'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import L from 'leaflet'
@@ -93,7 +94,10 @@ function RoadMap({ sites, selected }: { sites: Sites; selected?: Sites[number] }
 }
 export default function MapPage() {
   const { data, isPending, isError, refetch } = useSites()
-  const [selected, setSelected] = useState<string>()
+  const { data: user } = useSession()
+  const [selected, setSelected] = useState<string | undefined>(
+    () => new URLSearchParams(window.location.search).get('site') ?? undefined,
+  )
   const [query, setQuery] = useState('')
   const sites = data?.sites ?? []
   const filtered = sites.filter((s) =>
@@ -103,14 +107,16 @@ export default function MapPage() {
     <>
       <Heading
         title="Live Road Map"
-        description="Explore recorded road sites. The default view starts in Bengaluru."
+        description="Select a road from the list to centre the map or open its history."
       >
-        <Button asChild>
-          <Link to="/report-damage">
-            <Camera />
-            Report Damage
-          </Link>
-        </Button>
+        {(!user || user.role === 'CITIZEN') && (
+          <Button asChild>
+            <Link to="/report-damage">
+              <Camera />
+              Report Damage
+            </Link>
+          </Button>
+        )}
       </Heading>
       {isPending ? (
         <Loading />
@@ -136,6 +142,14 @@ export default function MapPage() {
                   placeholder="Road, city or landmark"
                 />
                 {!filtered.length && <p className="text-sm text-muted">No matching sites.</p>}
+                {selected && (
+                  <Link
+                    className="text-link text-sm font-medium block p-2"
+                    to={'/road-history?site=' + selected}
+                  >
+                    Open selected road history →
+                  </Link>
+                )}
                 {filtered.map((s) => (
                   <button
                     key={s.id}

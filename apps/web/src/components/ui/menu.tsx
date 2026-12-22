@@ -43,3 +43,26 @@ export function MenuLink({ to, children }: { to: string; children: ReactNode }) 
     </DropdownMenu.Item>
   )
 }
+
+export function MenuAction({
+  children,
+  disabled,
+  run,
+}: {
+  children: ReactNode
+  disabled: boolean
+  run: () => void
+}) {
+  return (
+    <DropdownMenu.Item
+      disabled={disabled}
+      onSelect={(event) => {
+        event.preventDefault()
+        run()
+      }}
+      className="p-3 rounded-lg cursor-pointer data-[highlighted]:bg-soft outline-none text-link text-sm font-semibold data-[disabled]:opacity-60"
+    >
+      {children}
+    </DropdownMenu.Item>
+  )
+}

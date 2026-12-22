@@ -18,13 +18,18 @@ import {
 import { Brand } from './Brand'
 import { Button } from './ui/button'
 import { Overlay } from './ui/dialog'
-import { Menu, MenuLink } from './ui/menu'
-import { groups, pages } from '@/lib/navigation'
+import { Menu, MenuLink, MenuAction } from './ui/menu'
+import { useLogout, useSession } from '@/lib/session'
+import { roleNames } from '@roadwatch/contracts'
+import { Notifications } from './Notifications'
+import { navigationFor, pages, workTitle } from '@/lib/navigation'
 import { useTheme } from '@/lib/theme'
 import { useHealth } from '@/lib/queries'
 import './shell.css'
 
 function Navigation({ compact = false, onClick }: { compact?: boolean; onClick?: () => void }) {
+  const { data: user } = useSession()
+  const groups = navigationFor(user?.role)
   return (
     <div
       className="rail"
@@ -58,7 +63,10 @@ function Navigation({ compact = false, onClick }: { compact?: boolean; onClick?:
 function SearchBox({ close }: { close: () => void }) {
   const [query, setQuery] = useState('')
   const go = useNavigate()
-  const filtered = pages.filter((p) => p.title.toLowerCase().includes(query.trim().toLowerCase()))
+  const { data: user } = useSession()
+  const filtered = navigationFor(user?.role)
+    .flatMap((g) => g.pages)
+    .filter((p) => p.title.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <>
       <form
@@ -104,6 +112,8 @@ function Topbar({ compact, toggleRail }: { compact: boolean; toggleRail: () => v
   const [mobile, setMobile] = useState(false)
   const [search, setSearch] = useState(false)
   const { dark, toggle } = useTheme()
+  const { data: user } = useSession()
+  const logout = useLogout()
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -164,18 +174,16 @@ function Topbar({ compact, toggleRail }: { compact: boolean; toggleRail: () => v
             </Button>
           }
         >
-          <p className="text-muted text-sm p-3">
-            No notifications. Report updates will appear here when accounts are available.
-          </p>
+          <Notifications />
         </Menu>
         <Menu
-          title="Guest access"
+          title={user ? roleNames[user.role] : 'Guest access'}
           trigger={
             <button aria-label="Profile menu" className="profile-trigger">
               <span>
                 <UserRound size={17} />
               </span>
-              <b>Guest</b>
+              <b>{user?.name ?? 'Guest'}</b>
               <ChevronDown size={15} />
             </button>
           }
@@ -184,14 +192,29 @@ function Topbar({ compact, toggleRail }: { compact: boolean; toggleRail: () => v
             <Settings2 size={17} />
             Profile & Settings
           </MenuLink>
-          <MenuLink to="/login">
-            <LogIn size={17} />
-            Log in
-          </MenuLink>
-          <MenuLink to="/register">
-            <UserPlus size={17} />
-            Register
-          </MenuLink>
+          {user ? (
+            <>
+              <MenuAction disabled={logout.isPending} run={() => logout.mutate()}>
+                {logout.isPending ? 'Logging out…' : 'Log out'}
+              </MenuAction>
+              {logout.error && (
+                <p role="alert" className="text-xs text-critical p-2">
+                  {logout.error.message}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <MenuLink to="/login">
+                <LogIn size={17} />
+                Log in
+              </MenuLink>
+              <MenuLink to="/register">
+                <UserPlus size={17} />
+                Register
+              </MenuLink>
+            </>
+          )}
         </Menu>
       </div>
       <Overlay title="Search pages" open={search} onChange={setSearch}>
@@ -207,7 +230,11 @@ export default function Shell() {
   const [compact, setCompact] = useState(() => localStorage.getItem('rw-rail') === 'compact')
   const { pathname } = useLocation()
   const { data, error } = useHealth()
-  const title = pages.find((p) => p.path === pathname)?.title
+  const { data: user } = useSession()
+  const title =
+    pathname === '/my-reports'
+      ? workTitle(user?.role)
+      : pages.find((p) => p.path === pathname)?.title
   return (
     <div className={compact ? 'workspace compact' : 'workspace'}>
       <aside>
@@ -223,8 +250,8 @@ export default function Shell() {
         />
         <main className="page">
           {data?.dataset === 'demo' && (
-            <div className="mb-5 rounded-lg border border-amber-500 px-4 py-2 text-sm">
-              Demonstration dataset · Includes fictional records
+            <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200 px-3 py-2 text-[13px] font-medium">
+              Demonstration dataset · Synthetic records
             </div>
           )}
           {(error || (data && !data.database)) && (

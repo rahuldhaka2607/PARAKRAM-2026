@@ -1,6 +1,6 @@
 # RoadWatch AI architecture and folder structure
 
-This describes the target architecture for the [12-hour plan](IMPLEMENTATION_PLAN.md). Phase 1 implements guest access, the service foundation, read-only dashboard and site queries, and service health. Authenticated writes, evidence uploads, inspections, recurrent damage calculations and detection are pending. See [the development checklist](../PROGRESS.md) for the current boundary.
+Phase 2 implements guest access, authenticated role workflows, private photo storage and PostgreSQL history. The [12-hour plan](IMPLEMENTATION_PLAN.md) also describes later work. Recurrence calculations, inspection prioritisation and automated image analysis are pending. See the [development checklist](../PROGRESS.md).
 
 ## System boundaries
 
@@ -10,13 +10,13 @@ flowchart LR
   Web -->|"Leaflet tiles"| Tiles["OpenStreetMap"]
   API -->|"Prisma"| DB[("PostgreSQL")]
   API -->|"Validated evidence"| Files[("Local image files")]
-  API -->|"Image bytes"| Vision["FastAPI + OpenCV"]
+  API -->|"Health check"| Vision["FastAPI + OpenCV"]
 ```
 
 - **Web** uses React Router for shareable site URLs, TanStack Query for server data and Recharts for aggregates. After a mutation, refresh affected history, queue, map and dashboard queries. Include data scope and filters in query keys.
 - **Express** authenticates requests, checks roles, validates inputs, owns all writes and computes history and metrics. Use a same-origin development proxy for `/api`. Keep database access and secrets on the server.
 - **PostgreSQL** stores the evidence trail. Prisma migrations make setup repeatable. Store photo files outside the public web directory and reference them by opaque storage keys.
-- **FastAPI** receives validated image bytes from Express. It has no database access. Use an explicit timeout and keep the manual workflow usable independently.
+- **FastAPI** exposes service readiness. A later phase will send validated image bytes from Express. It has no database access. Use an explicit timeout and keep the manual workflow usable independently.
 
 ## Repository layout
 
@@ -31,8 +31,8 @@ flowchart LR
 ├── apps/
 │   ├── web/src/              Routes, feature screens, UI components and API client
 │   └── api/
-│       ├── src/              HTTP routes, auth, domain logic and storage adapters
-│       └── prisma/           Schema, migrations and seed entry point
+│       ├── src/              HTTP routes, auth, evidence and seed.ts
+│       └── prisma/           Schema and migrations
 ├── packages/contracts/src/   Shared Zod schemas and inferred TypeScript types
 ├── services/vision/app/      Python endpoints and image measurements
 ├── scripts/                  Local service startup and readiness checks
@@ -41,24 +41,34 @@ flowchart LR
 
 The root npm workspace manifest, lockfile, ignore rules and `.env.example` define development setup. API integration tests live under `apps/api/test`. Keep actual environment files, runtime uploads and database volumes out of Git.
 
-**Local workflow.** After dependency setup, `npm run dev` at the root starts local PostgreSQL or connects to a configured instance, checks readiness, applies pending migrations and starts the web, API and vision services. Keep demo seeding explicit, repeatable and separate from startup. Document prerequisites and failure messages. Never reset stored data on launch.
+**Local workflow.** After dependency setup, `npm run dev` at the root starts local PostgreSQL or connects to a configured instance, checks readiness, applies pending migrations and starts the web, API and vision services. Use the explicit `npm run dev:demo` command to seed and launch a demonstration. See [local setup](../README.md) for Docker Compose, the administrator bootstrap and verification commands.
 
 ## Persistent records
 
 | Record | Essential fields and purpose |
 | --- | --- |
-| User | ID, email, bcrypt password hash and role. Reporters submit evidence. Inspectors review reports and record repairs. |
-| Site | Stable ID, dataset, city, road, landmark or carriageway, WGS84 latitude and longitude. Several repair cycles can share one site. |
-| Report | ID, proposed site, reporter, observation time, submission time, description, photo key, origin and request ID. Preserve the original evidence. |
-| Review | Report, inspector, decision, verified site, reason and review time. Confirm damage, classify a duplicate with a reference, or reject. |
-| Repair | ID, site, inspector, completion time, record time, notes and evidence key. Each completion adds a record. |
-| Image analysis | Report, status, method, version and actual measurements. Model outputs are nullable. |
+| User | Normalised unique email, bcrypt hash, role, name, city, dataset, origin and active status. Public registration creates citizens. |
+| Session | Random JWT identifier, user, dataset, expiry and revocation time. The API checks current access on every protected request. |
+| RoadSegment | Stable location ID, city, road, landmark and WGS84 coordinates. Maps to the original PostgreSQL `Site` table to preserve existing IDs and links. |
+| Defect | Complaint at a segment with current status, assigned municipal officer and contractor. |
+| Report | Reporter, defect, observation, description, photo key, origin and request ID. A repeat submission returns the original receipt. |
+| Contractor | Registered firm, city and availability for assignments. |
+| Repair | One completion claim, officer, contractor, segment, submission time, notes and status. Rejected claims survive resubmission. |
+| Inspection | Assigned inspector, defect, scheduled time, actual visit time and findings. |
+| Verification | One decision per reviewer and repair with role snapshot, notes and date. A partial unique index allows only one inspector decision per repair. |
+| Image | File key, uploader, byte count and MIME type. A database constraint requires exactly one report or repair parent. |
+| Notification | Recipient, optional complaint, message, creation and read time. |
+| ActivityLog | Actor, action, time and related complaint or target ID. |
+
+The [Prisma schema](../apps/api/prisma/schema.prisma) defines dataset-aware foreign keys. Legacy reports and repairs retain their old links, with nullable new fields to allow upgrades. Fresh reports and repairs are written with their parent complaint and image metadata in one transaction.
 
 Store timestamps in UTC and render with `en-IN` and `Asia/Kolkata`. Use server time for new observations and completions in the first implementation. Store the review time separately. Index events by site and time. Use unique request IDs per actor to make retries safe. Serialise competing decisions and repairs at the same site in database transactions.
 
 **Data separation.** Use a server-selected dataset (`demo` or `live`) for every read and write, including file access, reviews and aggregates. Enforce matching dataset ownership across links. Label demo screens and distinguish `seeded` records from submissions made during the demo. Reject seed operations in live mode. Use stable fixture keys to prevent repeat seeds from duplicating or changing earlier events.
 
-## Location and repair history
+## Location and repair history targets
+
+Phase 2 suggests locations within 25 m using Haversine distance, saves a chosen or new segment and shows a timeline. The following design extends this into verified recurrence in later phases.
 
 1. **Suggest nearby sites.** Validate coordinates and use a bounding box followed by Haversine distance. Start with a configurable 25 m search radius. Show road, direction, distance and nearby landmarks. Keep separate sites for parallel roads, flyovers and opposite carriageways. A user may choose a candidate or create a new site. The inspector verifies the match before it affects durability.
 2. **Review the evidence.** A new report opens inspection work. Pending, rejected and duplicate reports contribute no confirmed recurrence. Multiple observations of one unresolved defect can add evidence. A duplicate points to the original report at the same site. An initial confirmed defect without an earlier repair is baseline damage.
@@ -80,17 +90,19 @@ The 25 m and 30-day values are demo defaults to test with local users. Neither i
 
 ## API and failure handling
 
-Proposed routes below are relative to `/api`. Enforce role and dataset checks server-side. Validate inputs with Zod and return safe field-level errors.
+The following routes are relative to `/api`. Express validates writes with Zod and checks the request origin. Each role reads the same cases and photos under the same visibility rule. Citizens see their own reports, officers see their assignments, inspectors see assigned inspections and cases with repair claims, and administrators see all complaints in the active dataset.
 
 | Route | Behaviour |
 | --- | --- |
-| `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | Verify bcrypt hashes, issue a short-lived JWT in an HttpOnly, SameSite cookie, check session state and clear the cookie. Use Secure cookies over HTTPS and validate origins for writes. |
-| `GET /sites`, `GET /sites/:id/history` | List or locate sites and return ordered events, evidence and repair intervals. |
-| `POST /reports`, `GET /reports/:id` | Accept a photo and existing site ID or new location. Persist the report and return its receipt and analysis status. |
-| `GET /inspections`, `POST /reports/:id/review` | Rank pending sites with reasons and save inspector decisions. Reject conflicting decisions. |
-| `POST /sites/:id/repairs` | Record completion against confirmed open damage. Keep every earlier event. |
-| `GET /dashboard` | Apply the same dataset and city filters as the list. Return pending site count, confirmed open sites, cycles with recurrence and median days among those cycles with sample size. Show an empty state for no observations. |
-| `GET /health` | Report database readiness and vision availability without leaking configuration. |
+| `POST /auth/register`, `POST /auth/login` | Create a citizen or check credentials. Issue a seven-day HttpOnly cookie tied to a database session. |
+| `GET /auth/session`, `GET /auth/me`, `PATCH /auth/profile`, `POST /auth/logout` | Read optional or required identity, edit name and city, or revoke and clear the session. |
+| `GET /sites`, `GET /sites/:id/history` | Return public locations and dated report and repair summaries without private photos or account data. |
+| `POST /reports`, `GET /cases`, `GET /images/:id` | Submit a citizen complaint and return a receipt, list visible cases and serve authorised evidence. |
+| `POST /cases/:id/actions`, `POST /cases/:id/repairs` | Assign an officer or contractor, schedule or record a visit, verify a claim, or upload completion evidence. Check role, ownership and current state. |
+| `GET /notifications`, `POST /notifications/read` | List recent account updates and mark notifications read. |
+| `GET /admin/users`, `PATCH /admin/users/:id` | List accounts, change role or enable and disable access. Revoke affected sessions. |
+| `POST /admin/contractors`, `PATCH /admin/contractors/:id`, `GET /admin/analytics` | Manage firms and read city and contractor totals. |
+| `GET /dashboard`, `GET /health` | Serve public dataset totals and service health without credentials. |
 
 **Evidence.** Limit file size and decoded dimensions, verify file contents, strip metadata and generate storage names. Clean up orphaned files after failed writes. Serve evidence through access-checked routes. A saved report survives a vision timeout.
 

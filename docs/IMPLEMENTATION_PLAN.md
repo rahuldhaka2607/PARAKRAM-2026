@@ -4,7 +4,7 @@
 
 The demonstration should answer one question for a particular stretch of road. **When did damage first reappear in the records after the last repair, and why should an inspector visit now?**
 
-Use one Bengaluru neighbourhood for the first demonstration. Start with a labelled fictional repair, submit fresh evidence at the same site, review it, then record another repair. Refresh to show that both repair cycles remain visible. The [architecture and folder structure](ARCHITECTURE.md) describe the proposed design. Track actual work in the [development checklist](../PROGRESS.md).
+Use one Ghaziabad location for the walkthrough. The Phase 2 synthetic dataset also covers Noida and Delhi. Start with a labelled fictional repair, submit fresh evidence at the same site, review it, then record another repair. Refresh to show that both repair cycles remain visible. The [architecture and folder structure](ARCHITECTURE.md) describe the proposed design. Track actual work in the [development checklist](../PROGRESS.md).
 
 ## Proposed schedule
 
@@ -13,8 +13,8 @@ Times are elapsed hours from the start of implementation. Each window includes t
 | Phase | Window | Deliverable | Exit check |
 | --- | --- | --- | --- |
 | 1. Foundation | 00:00–01:30 | Set up workspaces, configuration, service health checks, PostgreSQL and Prisma migrations, an empty web shell and a root development command. | Start from documented prerequisites. Verify web → API → database and vision health. Restart and verify persistence. |
-| 2. Reporting | 01:30–04:00 | Add sign-in and roles, local evidence uploads, nearby site search, a mobile report form and site history. Include labelled demo fixtures. | Submit a real request, reopen the saved photo and report after refresh, and reject invalid inputs and unauthorised writes. |
-| 3. Repair history | 04:00–07:00 | Add inspector review, repair completion, recurrence detection, elapsed days and the inspection queue. | Demonstrate two repair cycles at one site. Test duplicate reports, parallel roads, same-day recurrence and a repair with no later observation. |
+| 2. Accounts and reporting | 01:30–04:00 | Add persistent sessions and all four roles. Support reports, uploads, assignments, inspection records, completion claims, verification, administration and public history. Include labelled fixtures. | Submit a real request, reopen the saved photo and report after refresh, and reject invalid inputs and unauthorised writes. |
+| 3. Repair history | 04:00–07:00 | Extend reviews to confirmed recurrence, duplicate handling, elapsed days and inspection prioritisation. | Demonstrate two repair cycles at one site. Test duplicate reports, parallel roads, same-day recurrence and a repair with no later observation. |
 | 4. Map and dashboard | 07:00–09:00 | Connect the Leaflet map, site list, history, queue and Recharts dashboard to the same stored data. | Verify filters and counts against database fixtures. Submit a report and see affected views update. Repeat with map tiles blocked. |
 | 5. Image evidence | 09:00–10:00 | Connect FastAPI and OpenCV for genuine measurements of uploaded images. | Run a real image through the service. Verify manual review still works on timeout, invalid input or absent model. |
 | 6. Rehearsal | 10:00–12:00 | Freeze features, finish responsive and failure states, test the integrated system, write startup and demo notes, and rehearse twice. | Pass builds and tests, restart without losing history and complete the demo on desktop and mobile without editing the database. |
@@ -31,9 +31,11 @@ Times are elapsed hours from the start of implementation. Each window includes t
 
 On mobile, put the road name, status, primary action and latest event first. On desktop, keep map and list selection in sync. Use text alongside status colours. Retain form inputs on recoverable errors and show the next useful action on empty screens.
 
-## Three-minute demonstration
+## Three-minute demonstration target after recurrence tracking
 
-1. **0:00–0:30** · Open the demo dataset for Indiranagar, Bengaluru. Identify the demo banner and a previously repaired site on 100 Feet Road. Show the repair date and earlier evidence.
+For the working Phase 2 walkthrough, follow the [local demonstration](../README.md#local-demonstration).
+
+1. **0:00–0:30** · Open the demo dataset for Ghaziabad. Identify the demo banner and a previously repaired site on Indirapuram Main Road. Show the repair date and earlier evidence.
 2. **0:30–1:15** · Submit a photo against that site, then a second photo as a separate report of the same damage. Show the two pending reports under one site in the inspection queue. Explain its priority. The previous repair has no confirmed recurrence yet.
 3. **1:15–2:15** · Use an inspector session to confirm the location and damage. Show the first observed date, elapsed days and updated dashboard. Review a second report for the same damage and verify the recurrence count holds steady.
 4. **2:15–3:00** · Record a new repair. Refresh the site URL to show both repairs, the earlier measured interval and the new observation period. End with the updated queue.
@@ -43,5 +45,5 @@ Prepare two signed-in browser sessions and local sample images before presenting
 ## Scope decisions under time pressure
 
 - Protect reporting, persistent evidence, site identity, inspection decisions, repair history, honest metrics, a working map/list and the full rehearsal window.
-- Keep one city, two roles, one queue and one useful chart. Reduce visual polish and filter options first. A pretrained model and Cloudinary can wait until after the demo.
+- Focus the presentation on a single city, the four role handoffs, one queue and one useful chart. Reduce visual polish and filter options first. A pretrained model and Cloudinary can wait until after the demo.
 - If GPS is denied, allow pin placement or manual coordinates. If tiles fail, keep list search and coordinate entry working. If image analysis fails, show its status and continue manual review. If storage or the database fails, preserve the form and show a retryable error without claiming success.

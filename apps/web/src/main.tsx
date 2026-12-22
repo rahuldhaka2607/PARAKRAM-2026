@@ -4,19 +4,28 @@ import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-do
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MotionConfig } from 'framer-motion'
 import './styles.css'
+import './forms.css'
 import Home from '@/pages/Home'
-import Auth from '@/pages/Auth'
 import { Button } from '@/components/ui/button'
 import { Loading } from '@/components/Common'
 import { pages } from '@/lib/navigation'
 import { ThemeProvider } from '@/lib/theme'
-import { ReportGuide, WaitingPage, waitingPages } from '@/pages/WorkspacePages'
+import { Protected, setAccount } from '@/lib/session'
+const Auth = lazy(() => import('@/pages/Auth'))
+const Report = lazy(() => import('@/pages/Report'))
+const History = lazy(() => import('@/pages/History'))
+const Cases = lazy(() => import('@/pages/Cases'))
+const Admin = lazy(() => import('@/pages/Admin'))
+const Analytics = lazy(() => import('@/pages/Analytics'))
 
 const Settings = lazy(() => import('@/pages/Settings'))
 const Shell = lazy(() => import('@/components/Shell'))
 const Dashboard = lazy(() => import('@/pages/Dashboard'))
 const MapPage = lazy(() => import('@/pages/MapPage'))
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: 15000, retry: 1 } } })
+window.addEventListener('rw-expired', () => {
+  setAccount(client, null)
+})
 function App() {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -34,15 +43,60 @@ function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Auth />} />
-        <Route path="/register" element={<Auth register />} />
+        <Route path="/register" element={<Auth register key="register" />} />
         <Route element={<Shell />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/live-map" element={<MapPage />} />
-          <Route path="/report-damage" element={<ReportGuide />} />
+          <Route
+            path="/report-damage"
+            element={
+              <Protected roles={['CITIZEN']}>
+                <Report />
+              </Protected>
+            }
+          />
+          <Route
+            path="/my-reports"
+            element={
+              <Protected>
+                <Cases />
+              </Protected>
+            }
+          />
+          <Route
+            path="/repair-verification"
+            element={
+              <Protected roles={['CITIZEN', 'INSPECTOR']}>
+                <Cases verification />
+              </Protected>
+            }
+          />
+          <Route path="/road-history" element={<History />} />
+          <Route
+            path="/admin"
+            element={
+              <Protected roles={['ADMINISTRATOR']}>
+                <Admin />
+              </Protected>
+            }
+          />
+          <Route
+            path="/contractor-analytics"
+            element={
+              <Protected roles={['ADMINISTRATOR']}>
+                <Analytics />
+              </Protected>
+            }
+          />
+          <Route
+            path="/recurrence-analytics"
+            element={
+              <Protected roles={['ADMINISTRATOR']}>
+                <Analytics recurrence />
+              </Protected>
+            }
+          />
           <Route path="/settings" element={<Settings />} />
-          {waitingPages.map((p) => (
-            <Route key={p.path} path={p.path} element={<WaitingPage page={p} />} />
-          ))}
         </Route>
         <Route
           path="*"

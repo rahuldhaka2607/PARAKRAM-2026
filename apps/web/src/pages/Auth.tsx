@@ -1,58 +1,178 @@
-import { Link } from 'react-router-dom'
-import { ArrowRight, LockKeyhole } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowRight, ArrowUpRight, MapPin } from 'lucide-react'
+import { registerSchema, loginSchema, type User } from '@roadwatch/contracts'
 import { Brand } from '@/components/Brand'
 import { Button } from '@/components/ui/button'
+import { Field, Password, ErrorText } from '@/components/Forms'
+import { useSession, api, setAccount } from '@/lib/session'
+import { useHealth } from '@/lib/queries'
+import { pages } from '@/lib/navigation'
+
 export default function Auth({ register = false }: { register?: boolean }) {
-  const title = register ? 'Create account' : 'Log in'
+  const { data: current } = useSession()
+  const { data: health } = useHealth()
+  const demo = health?.dataset === 'demo'
+  const nav = useNavigate()
+  const location = useLocation()
+  const from = pages.find((p) => p.path === location.state?.from)?.path ?? '/dashboard'
+  const client = useQueryClient()
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const enter = useMutation({
+    mutationFn: (fields: object) =>
+      api<{ user: User }>('/auth/' + (register ? 'register' : 'login'), 'POST', fields),
+    onSuccess: ({ user }) => {
+      setAccount(client, user)
+      nav(from, { replace: true })
+    },
+  })
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError('')
+    const form = Object.fromEntries(new FormData(e.currentTarget))
+    if (register && form.confirm !== form.password) {
+      setError('Passwords do not match.')
+      return
+    }
+    delete form.confirm
+    const result = (register ? registerSchema : loginSchema).safeParse(form)
+    if (!result.success) {
+      setError(result.error.issues[0].message)
+      return
+    }
+    enter.mutate(result.data)
+  }
+  if (current) return <Navigate replace to={from} />
   return (
-    <main className="min-h-dvh grid md:grid-cols-2 bg-card">
-      <div className="flex flex-col p-6 sm:p-12">
+    <main className="auth-screen">
+      <section className="auth-content">
         <Brand />
-        <div className="my-auto mx-auto max-w-[390px] w-full py-14">
-          <h1 className="text-3xl tracking-tight font-bold">{title}</h1>
-          <p className="text-sm text-muted my-3">
+        <div className="auth-main">
+          {demo && <div className="demo-chip">Development demo · Synthetic records</div>}
+          <h1>{register ? 'Create your account' : 'Welcome back'}</h1>
+          <p className="text-muted text-[15px] mt-2 leading-relaxed">
+            {register
+              ? 'Register as a citizen to report road damage and follow each repair.'
+              : 'Log in to track complaints and road repairs.'}
+          </p>
+          <form
+            onSubmit={submit}
+            className="grid gap-4 mt-6"
+            onChange={() => {
+              if (enter.isError) enter.reset()
+              setError('')
+            }}
+          >
+            {register && (
+              <Field label="Full name">
+                <input
+                  name="name"
+                  autoComplete="name"
+                  minLength={2}
+                  maxLength={100}
+                  required
+                  placeholder="Your full name"
+                />
+              </Field>
+            )}
+            <Field label="Email address">
+              <input
+                type="email"
+                maxLength={254}
+                name="email"
+                autoComplete="email"
+                required
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Password register={register} />
+            {register && (
+              <Field label="Confirm password">
+                <input
+                  type="password"
+                  required
+                  name="confirm"
+                  autoComplete="new-password"
+                  placeholder="Re-enter your password"
+                />
+              </Field>
+            )}
+            <ErrorText error={error || enter.error} />
+            <Button
+              className="w-full h-12 text-[15px] mt-1"
+              disabled={enter.isPending}
+              type="submit"
+            >
+              {enter.isPending ? 'Please wait…' : register ? 'Create account' : 'Log in'}
+              <ArrowRight />
+            </Button>
+          </form>
+          <p className="text-sm text-muted mt-5 text-center">
             {register ? 'Already registered?' : 'New to RoadWatch AI?'}{' '}
-            <Link to={register ? '/login' : '/register'} className="text-link font-semibold">
+            <Link
+              to={register ? '/login' : '/register'}
+              state={{ from }}
+              className="text-link font-semibold"
+            >
               {register ? 'Log in' : 'Create account'}
             </Link>
           </p>
-          <div
-            id="auth-info"
-            className="flex items-start gap-3 bg-soft rounded-xl p-4 text-sm leading-relaxed my-6"
-          >
-            <LockKeyhole size={18} className="shrink-0 mt-0.5 text-link" />
-            {register ? 'Registration' : 'Sign-in'} isn’t open yet. You can explore RoadWatch AI as
-            a guest.
-          </div>
-          <fieldset disabled className="space-y-4 text-sm" aria-describedby="auth-info">
-            {(register
-              ? ['Full name', 'Email address', 'Password']
-              : ['Email address', 'Password']
-            ).map((label) => (
-              <label key={label} className="font-medium block">
-                {label}
-                <input
-                  type={
-                    label === 'Password' ? 'password' : label === 'Full name' ? 'text' : 'email'
+          {demo && !register && (
+            <div className="mt-6 pt-4 border-t border-line">
+              <Field
+                label="Use a demo email"
+                hint="Enter the development password set on this computer."
+              >
+                <select
+                  value={
+                    ['citizen', 'officer', 'inspector', 'admin']
+                      .map((s) => s + '@roadwatch.test')
+                      .includes(email)
+                      ? email
+                      : ''
                   }
-                  className="border rounded-lg mt-2 border-line bg-surface h-11 px-3 block w-full cursor-not-allowed"
-                />
-              </label>
-            ))}
-            <Button className="w-full" disabled>
-              {title}
-            </Button>
-          </fieldset>
-          <Button variant="ghost" asChild className="w-full mt-3">
-            <Link to="/dashboard">
-              Continue as guest
-              <ArrowRight />
-            </Link>
-          </Button>
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    enter.reset()
+                  }}
+                >
+                  <option value="">Select a role</option>
+                  {['Citizen', 'Municipal Officer', 'Inspector', 'Administrator'].map((r, i) => (
+                    <option
+                      key={r}
+                      value={['citizen', 'officer', 'inspector', 'admin'][i] + '@roadwatch.test'}
+                    >
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
         </div>
-      </div>
-      <div className="hidden md:block">
-        <img alt="" src="/city.webp" className="size-full object-cover object-[62%_50%]" />
+        <Link
+          to="/dashboard"
+          className="flex items-center gap-2 text-sm font-medium text-muted hover:text-link"
+        >
+          Continue as guest
+          <ArrowUpRight size={16} />
+        </Link>
+      </section>
+      <div className="auth-art">
+        <div>
+          <span className="flex gap-2 items-center font-semibold text-sm">
+            <MapPin size={17} /> RoadWatch AI
+          </span>
+          <p>
+            Every Repair
+            <br />
+            Has a History.
+          </p>
+        </div>
       </div>
     </main>
   )

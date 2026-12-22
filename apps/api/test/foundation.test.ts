@@ -47,7 +47,7 @@ test('migrations persist across restarts, separate datasets and return safe API 
       latitude: 12.97,
       longitude: 77.64,
     }
-    await client.site.create({ data: site })
+    await client.roadSegment.create({ data: site })
     await client.report.create({
       data: {
         siteId: site.id,
@@ -78,6 +78,7 @@ test('migrations persist across restarts, separate datasets and return safe API 
     for (const dataset of ['demo', 'live']) {
       const config = configSchema.parse({
         DATASET: dataset,
+        JWT_SECRET: randomUUID(),
         DATABASE_URL: db.url,
         API_PORT: 4100,
         VISION_PORT: DATABASE_PORT,

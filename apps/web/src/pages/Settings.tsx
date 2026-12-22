@@ -1,3 +1,5 @@
+import { useSession } from '@/lib/session'
+import { Profile } from './Profile'
 import { useTheme } from '@/lib/theme'
 import { useHealth } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
@@ -5,6 +7,7 @@ import { Check, Moon, Sun, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Heading } from '@/components/Common'
 export default function Settings() {
+  const { data: user } = useSession()
   const { dark, toggle } = useTheme()
   const { data, isPending, refetch, isFetching } = useHealth()
   return (
@@ -14,20 +17,24 @@ export default function Settings() {
         description="Manage your display preferences and check service availability."
       />
       <div className="grid gap-5 max-w-3xl">
-        <div className="panel p-6 flex gap-4 items-start">
-          <span className="bg-soft p-3 rounded-full text-link">
-            <UserRound />
-          </span>
-          <div>
-            <h3 className="font-semibold">Guest profile</h3>
-            <p className="text-muted text-sm mt-1 mb-3">
-              Account details and editing will be available when sign-in opens.
-            </p>
-            <Link to="/login" className="text-link font-semibold text-sm">
-              View sign-in options
-            </Link>
+        {user ? (
+          <Profile key={user.id} user={user} />
+        ) : (
+          <div className="panel p-6 flex gap-4 items-start">
+            <span className="bg-soft p-3 rounded-full text-link">
+              <UserRound />
+            </span>
+            <div>
+              <h3 className="font-semibold">Guest profile</h3>
+              <p className="text-muted text-sm mt-1 mb-3">
+                Log in to edit your personal details and track complaints.
+              </p>
+              <Link to="/login" className="text-link font-semibold text-sm">
+                View sign-in options
+              </Link>
+            </div>
           </div>
-        </div>
+        )}
         <section className="panel p-6">
           <h3 className="font-semibold">Appearance</h3>
           <p className="text-muted text-sm mt-1 mb-4">Your choice is saved on this browser.</p>

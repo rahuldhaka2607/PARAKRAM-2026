@@ -26,7 +26,72 @@ enum ReportStatus {
   REJECTED
 }
 
-model Site {
+enum Role {
+  CITIZEN
+  MUNICIPAL_OFFICER
+  INSPECTOR
+  ADMINISTRATOR
+}
+
+enum WorkStatus {
+  OPEN
+  ASSIGNED
+  AWAITING_REVIEW
+  REWORK
+  REPAIRED
+}
+
+enum ClaimStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum Decision {
+  APPROVE
+  REJECT
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  dataset       Dataset
+  origin        Origin         @default(submitted)
+  name          String         @db.VarChar(100)
+  email         String         @unique @db.VarChar(254)
+  passwordHash  String
+  role          Role           @default(CITIZEN)
+  city          String?        @db.VarChar(100)
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
+  sessions      Session[]
+  reports       Report[]
+  assignments   Defect[]
+  repairs       Repair[]
+  inspections   Inspection[]
+  verifications Verification[]
+  notifications Notification[]
+  logs          ActivityLog[]
+  images        Image[]
+
+  @@unique([id, dataset])
+  @@index([dataset, role, active])
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  expiresAt DateTime  @db.Timestamptz
+  revokedAt DateTime? @db.Timestamptz
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model RoadSegment {
   id        String   @id @default(uuid()) @db.Uuid
   dataset   Dataset
   origin    Origin
@@ -36,11 +101,58 @@ model Site {
   latitude  Float
   longitude Float
   createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz
+  defects   Defect[]
   reports   Report[]
   repairs   Repair[]
 
   @@unique([id, dataset])
   @@index([dataset, city, latitude, longitude])
+  @@map("Site")
+}
+
+model Contractor {
+  id        String   @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  origin    Origin   @default(submitted)
+  name      String   @db.VarChar(120)
+  city      String   @db.VarChar(100)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz
+  defects   Defect[]
+  repairs   Repair[]
+
+  @@unique([id, dataset])
+  @@unique([dataset, name, city])
+  @@index([dataset, active])
+}
+
+model Defect {
+  id            String         @id @default(uuid()) @db.Uuid
+  dataset       Dataset
+  origin        Origin
+  siteId        String         @db.Uuid
+  site          RoadSegment    @relation(fields: [siteId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  officerId     String?        @db.Uuid
+  officer       User?          @relation(fields: [officerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  contractorId  String?        @db.Uuid
+  contractor    Contractor?    @relation(fields: [contractorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  category      String
+  status        WorkStatus     @default(OPEN)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
+  reports       Report[]
+  repairs       Repair[]
+  inspections   Inspection[]
+  notifications Notification[]
+  logs          ActivityLog[]
+
+  @@unique([id, dataset])
+  @@unique([id, siteId, dataset])
+  @@index([siteId, createdAt])
+  @@index([dataset, officerId, status])
+  @@index([contractorId])
 }
 
 model Report {
@@ -48,27 +160,135 @@ model Report {
   dataset     Dataset
   origin      Origin
   siteId      String       @db.Uuid
-  site        Site         @relation(fields: [siteId, dataset], references: [id, dataset])
+  site        RoadSegment  @relation(fields: [siteId, dataset], references: [id, dataset])
+  reporterId  String?      @db.Uuid
+  reporter    User?        @relation(fields: [reporterId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  defectId    String?      @db.Uuid
+  defect      Defect?      @relation(fields: [defectId, siteId, dataset], references: [id, siteId, dataset], onDelete: Restrict, onUpdate: Restrict)
+  requestId   String?      @db.Uuid
   observedAt  DateTime     @db.Timestamptz
-  createdAt   DateTime     @default(now()) @db.Timestamptz
   description String
   photoKey    String
   status      ReportStatus @default(PENDING)
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  updatedAt   DateTime     @default(now()) @updatedAt @db.Timestamptz
+  images      Image[]
 
+  @@unique([id, dataset])
+  @@unique([reporterId, requestId])
+  @@index([defectId])
   @@index([siteId, observedAt])
   @@index([dataset, status])
 }
 
 model Repair {
-  id          String   @id @default(uuid()) @db.Uuid
-  dataset     Dataset
-  origin      Origin
-  siteId      String   @db.Uuid
-  site        Site     @relation(fields: [siteId, dataset], references: [id, dataset])
-  completedAt DateTime @db.Timestamptz
-  createdAt   DateTime @default(now()) @db.Timestamptz
-  notes       String
-  photoKey    String?
+  id            String         @id @default(uuid()) @db.Uuid
+  dataset       Dataset
+  origin        Origin
+  siteId        String         @db.Uuid
+  site          RoadSegment    @relation(fields: [siteId, dataset], references: [id, dataset])
+  defectId      String?        @db.Uuid
+  defect        Defect?        @relation(fields: [defectId, siteId, dataset], references: [id, siteId, dataset], onDelete: Restrict, onUpdate: Restrict)
+  officerId     String?        @db.Uuid
+  officer       User?          @relation(fields: [officerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  contractorId  String?        @db.Uuid
+  contractor    Contractor?    @relation(fields: [contractorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  completedAt   DateTime       @db.Timestamptz
+  notes         String
+  photoKey      String?
+  status        ClaimStatus    @default(SUBMITTED)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz
+  verifications Verification[]
+  images        Image[]
 
+  @@unique([id, dataset])
   @@index([siteId, completedAt])
+  @@index([dataset, status])
+  @@index([contractorId])
+  @@index([defectId])
+  @@index([officerId])
+}
+
+model Inspection {
+  id          String    @id @default(uuid()) @db.Uuid
+  dataset     Dataset
+  defectId    String    @db.Uuid
+  defect      Defect    @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  inspectorId String    @db.Uuid
+  inspector   User      @relation(fields: [inspectorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  scheduledAt DateTime  @db.Timestamptz
+  inspectedAt DateTime? @db.Timestamptz
+  findings    String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([inspectorId, scheduledAt])
+  @@index([defectId])
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  dataset    Dataset
+  repairId   String   @db.Uuid
+  repair     Repair   @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reviewerId String   @db.Uuid
+  reviewer   User     @relation(fields: [reviewerId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  role       Role
+  decision   Decision
+  notes      String
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  @@unique([repairId, reviewerId])
+  @@index([reviewerId, createdAt])
+}
+
+model Image {
+  id         String   @id @default(uuid()) @db.Uuid
+  dataset    Dataset
+  uploaderId String   @db.Uuid
+  uploader   User     @relation(fields: [uploaderId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reportId   String?  @db.Uuid
+  report     Report?  @relation(fields: [reportId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  repairId   String?  @db.Uuid
+  repair     Repair?  @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  storageKey String   @unique
+  mimeType   String
+  byteSize   Int
+  createdAt  DateTime @default(now()) @db.Timestamptz
+
+  @@index([reportId])
+  @@index([repairId])
+  @@index([uploaderId])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  defectId  String?   @db.Uuid
+  defect    Defect?   @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  message   String
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  readAt    DateTime? @db.Timestamptz
+
+  @@index([userId, readAt, createdAt])
+  @@index([defectId])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  dataset   Dataset
+  actorId   String   @db.Uuid
+  actor     User     @relation(fields: [actorId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  defectId  String?  @db.Uuid
+  defect    Defect?  @relation(fields: [defectId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  action    String
+  targetId  String?  @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([dataset, createdAt])
+  @@index([actorId, createdAt])
+  @@index([defectId])
 }
