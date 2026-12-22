@@ -18,6 +18,11 @@ import { dateTime } from '@/lib/utils'
 import { Field } from '@/components/Forms'
 import { Button } from '@/components/ui/button'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
+import {
+  InspectionRiskExplainCard,
+  RoadHealthExplainCard,
+  formatInr,
+} from '@/components/HealthAndRiskCard'
 
 type TimelineFilter = 'ALL' | 'COMPLAINTS' | 'REPAIRS' | 'INSPECTIONS'
 
@@ -186,7 +191,19 @@ export default function History() {
                         ? summary.contractors.map((c) => c.name).join(', ')
                         : 'None assigned yet'}
                     </p>
+                    {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
+                      <p>
+                        <b className="text-ink">Recorded repair expenditure:</b>{' '}
+                        {formatInr(summary.recordedExpenditureInr)}
+                      </p>
+                    )}
                   </div>
+                  {summary.healthBreakdown && (
+                    <RoadHealthExplainCard breakdown={summary.healthBreakdown} />
+                  )}
+                  {summary.inspectionRisk && (
+                    <InspectionRiskExplainCard risk={summary.inspectionRisk} />
+                  )}
                 </div>
               )}
             </section>

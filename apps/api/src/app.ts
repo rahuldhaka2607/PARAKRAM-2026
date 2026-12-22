@@ -4,12 +4,19 @@ import { installCases } from './cases.js'
 import { installAdmin } from './admin.js'
 import { installEvidence } from './evidence.js'
 import { callVisionHealth } from './vision.js'
-import { errors, writeGuard } from './http.js'
+import { errors, writeGuard, ensure } from './http.js'
 import { access, constants } from 'node:fs/promises'
-import { dashboardSchema, sitesSchema, healthSchema, type User } from '@roadwatch/contracts'
+import {
+  analyticsOverviewSchema,
+  dashboardSchema,
+  sitesSchema,
+  healthSchema,
+  type User,
+} from '@roadwatch/contracts'
 import type { PrismaClient } from './generated/client.js'
 import type { Config } from './config.js'
 import { buildDashboardPayload, buildSitesPayload, parseSharedFilters } from './analytics.js'
+import { buildAnalyticsCsv, buildAnalyticsOverviewPayload } from './analytics-advanced.js'
 
 export function createApp(db: PrismaClient, config: Config) {
   const app = express()
@@ -20,7 +27,7 @@ export function createApp(db: PrismaClient, config: Config) {
   const protect = installAuth(app, db, config)
   installCases(app, db, config, protect)
   installEvidence(app, db, config, protect)
-  installAdmin(app, db, dataset, protect)
+  installAdmin(app, db, config, protect)
   const isStaffUser = async (req: Request) => {
     const reader = app.locals.readOptionalUser as ((r: Request) => Promise<User | null>) | undefined
     const user = reader ? await reader(req) : null
@@ -60,6 +67,29 @@ export function createApp(db: PrismaClient, config: Config) {
     const staff = await isStaffUser(req)
     const payload = await buildSitesPayload(db, config, filters, staff)
     res.json(sitesSchema.parse(payload))
+  })
+  app.get('/api/analytics/overview', async (req, res) => {
+    const filters = parseSharedFilters(req.query)
+    const staff = await isStaffUser(req)
+    const payload = await buildAnalyticsOverviewPayload(db, config, filters, staff)
+    res.json(analyticsOverviewSchema.parse(payload))
+  })
+  app.get('/api/analytics/export.csv', async (req, res) => {
+    const filters = parseSharedFilters(req.query)
+    const staff = await isStaffUser(req)
+    const rawScope = typeof req.query.scope === 'string' ? req.query.scope : 'roads'
+    const scope = (['roads', 'risk', 'expenditure', 'contractors'] as const).includes(
+      rawScope as 'roads' | 'risk' | 'expenditure' | 'contractors',
+    )
+      ? (rawScope as 'roads' | 'risk' | 'expenditure' | 'contractors')
+      : 'roads'
+    ensure(scope !== 'contractors' || staff, 403, 'Staff access required for contractor exports.')
+    const payload = await buildAnalyticsOverviewPayload(db, config, filters, staff)
+    const csv = buildAnalyticsCsv(payload, scope)
+    res
+      .type('text/csv; charset=utf-8')
+      .setHeader('Content-Disposition', `attachment; filename="roadwatch-${scope}.csv"`)
+      .send(csv)
   })
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint unavailable' })

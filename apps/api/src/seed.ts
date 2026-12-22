@@ -141,7 +141,16 @@ async function seed(db: PrismaClient, password: string, dir: string) {
           key = fixedId(12, i) + '.jpg'
         await writeFile(join(dirDemo, photoKey), before, { mode: 0o600 })
         if (i >= 2) await writeFile(join(dirDemo, key), after, { mode: 0o600 })
-        if (await tx.defect.findUnique({ where: { id: defectId } })) continue
+        const seededCost = [0, 0, 85000, 145000, 62000, 98000][i] ?? null
+        if (await tx.defect.findUnique({ where: { id: defectId } })) {
+          if (i >= 2 && seededCost !== null) {
+            await tx.repair.updateMany({
+              where: { id: fixedId(6, i), origin: 'seeded', expenditureInr: null },
+              data: { expenditureInr: seededCost },
+            })
+          }
+          continue
+        }
         await tx.roadSegment.create({ data: { ...place, id: siteId, ...demo, createdAt } })
         const status = (
           ['OPEN', 'ASSIGNED', 'AWAITING_REVIEW', 'REPAIRED', 'REWORK', 'REPAIRED'] as const
@@ -221,6 +230,7 @@ async function seed(db: PrismaClient, password: string, dir: string) {
               photoKey: key,
               status: i === 2 ? 'SUBMITTED' : i === 4 ? 'REJECTED' : 'APPROVED',
               notes: 'Damaged section excavated, resurfaced and compacted.',
+              expenditureInr: seededCost,
             },
           })
           await tx.image.create({

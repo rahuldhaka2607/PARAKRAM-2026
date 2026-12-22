@@ -72,8 +72,9 @@ function markerStyle(site: Site, mode: MapMode): { color: string; radius: number
     case 'health': {
       const score = site.healthScore
       if (score == null) return { color: '#64748b', radius: 7 }
-      if (score >= 80) return { color: '#16a34a', radius: 8 }
-      if (score >= 55) return { color: '#d97706', radius: 9 }
+      if (score >= 85) return { color: '#16a34a', radius: 8 }
+      if (score >= 70) return { color: '#0d9488', radius: 8 }
+      if (score >= 50) return { color: '#d97706', radius: 9 }
       if (score >= 30) return { color: '#ea580c', radius: 10 }
       return { color: '#dc2626', radius: 12 }
     }
@@ -114,11 +115,12 @@ function legendEntries(mode: MapMode): { color: string; label: string }[] {
       ]
     case 'health':
       return [
-        { color: '#16a34a', label: 'Good (80–100)' },
-        { color: '#d97706', label: 'Fair (55–79)' },
-        { color: '#ea580c', label: 'Poor (30–54)' },
-        { color: '#dc2626', label: 'Critical (<30)' },
-        { color: '#64748b', label: 'Unavailable (no history)' },
+        { color: '#16a34a', label: 'Good (85–100)' },
+        { color: '#0d9488', label: 'Satisfactory (70–84)' },
+        { color: '#d97706', label: 'Needs Attention (50–69)' },
+        { color: '#ea580c', label: 'Poor (30–49)' },
+        { color: '#dc2626', label: 'Critical (0–29)' },
+        { color: '#64748b', label: 'Insufficient data' },
       ]
     case 'standard':
     default:
@@ -621,6 +623,7 @@ export default function MapPage() {
         onChange={updateFilters}
         onReset={resetFilters}
         cities={data?.cities ?? []}
+        roads={data?.roadOptions ?? []}
         contractors={isStaff ? data?.contractors : undefined}
       />
 
@@ -753,13 +756,24 @@ export default function MapPage() {
                   {selectedSite.approvedRepairs ?? 0}
                 </p>
                 {selectedSite.healthLabel && (
-                  <p>
-                    Road health:{' '}
-                    <b>
-                      {selectedSite.healthScore != null
-                        ? `${selectedSite.healthScore}/100 (${selectedSite.healthLabel})`
-                        : selectedSite.healthLabel}
-                    </b>
+                  <div className="grid gap-1">
+                    <p>
+                      Road health:{' '}
+                      <b>
+                        {selectedSite.healthScore != null
+                          ? `${selectedSite.healthScore}/100 (${selectedSite.healthLabel})`
+                          : selectedSite.healthLabel}
+                      </b>
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      Prototype report-based indicator; not a certified engineering assessment.
+                    </p>
+                  </div>
+                )}
+                {selectedSite.inspectionRisk && (
+                  <p className="text-ink">
+                    Inspection risk: <b>{selectedSite.inspectionRisk.score}/100</b> (
+                    {selectedSite.inspectionRisk.level}) — {selectedSite.inspectionRisk.summary}
                   </p>
                 )}
                 {selectedSite.priority && (

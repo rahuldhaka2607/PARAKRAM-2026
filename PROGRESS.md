@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 5 implementation complete. Python FastAPI + OpenCV Vision service (`services/vision`), non-destructive PostgreSQL image analysis & reuse migration, Express resilient analysis/comparison/reuse-review integration, pre-submit quality & optional detection preview, interactive `PhotoCompare` (draggable slider, side-by-side, aligned visual diff overlay, zoom/pan, fullscreen), and human-reviewed image reuse workflows are verified. Awaiting user's Phase 6 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 6 implementation complete. Explainable prototype Road Health Score (`0–100` across 5 bands plus `Insufficient data`, configurable weights, missing-data redistribution, duplicate exclusion), deterministic 6-factor Inspection Risk scoring, Recharts advanced analytics & expenditure tracking (`Repair.expenditureInr`), Contractor Accountability Scorecard with insufficient-evidence guards, URL-synchronized Date/City/Road/Contractor filters, and formula-safe CSV exports are verified. Awaiting user's Phase 7 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -60,11 +60,17 @@
 - [x] Build `PhotoCompare.tsx` (draggable slider, side-by-side, aligned visual change overlay, zoom/pan, full-screen), `ImageQualityBadge.tsx` (quality telemetry, retry analysis, staff reuse review), pre-submit quality/override preview in `Report.tsx`, case/recurrence integration in `Cases.tsx` and `RecurrenceAlert.tsx`, and live Vision capabilities on `Settings.tsx`.
 - [x] Test genuine, blurry, dark, overexposed, low-res, corrupted/invalid images, missing/corrupt model, Vision offline/timeout + retry analysis, exact & perceptual reuse + human review + dataset isolation, and compatible vs incompatible before/after comparison across Python, Node/PostgreSQL, and Playwright E2E suites.
 
-### Phase 6 · Rehearsal (Awaiting Phase 6 prompt)
+### Phase 6 · Explainable road health, inspection risk, contractor & Recharts analytics
 
-- [ ] Verify every visible control, keyboard navigation, mobile and desktop layouts, and loading, success, empty and error states.
-- [ ] Rebuild, restart and run the complete regression suite. Check secrets, demo labels and persistence.
-- [ ] Document the demo setup and recovery steps. Rehearse twice, including a run without tiles or vision.
+- [x] Apply non-destructive PostgreSQL migration [20261222030000_phase6_repair_expenditure](apps/api/prisma/migrations/20261222030000_phase6_repair_expenditure/migration.sql) adding optional `Repair.expenditureInr` (`INTEGER`), plus optional INR expenditure recording on repair completion in `Cases.tsx` and idempotent demo repair expenditure seeding.
+- [x] Implement transparent prototype Road Health Score (`0–100`, configurable `HEALTH_WEIGHT_*` defaults `30/25/20/15/10`, duplicate-report exclusion, missing-data weight redistribution, `Insufficient data` coverage guard, 5 bands `Good` / `Satisfactory` / `Needs Attention` / `Poor` / `Critical`, and full per-factor explanation + disclaimer) and deterministic 6-factor Inspection Risk scoring (severity, repair proximity, pending recurrence, confirmed recurrence, age/overdue, independent support; zero ML probabilities) in `apps/api/src/health-risk.ts`.
+- [x] Implement `apps/api/src/analytics-advanced.ts`, `GET /api/analytics/overview`, upgraded `GET /api/admin/analytics`, and formula-safe `GET /api/analytics/export.csv` covering monthly trends, completion/category/health distributions, location expenditure, frequent repaired roads, overdue inspections, contractor scorecard (marking `< 2` eligible cycles insufficient for ranking, excluding under-observation cycles from durability medians), and Date/City/Road/Contractor filters.
+- [x] Build interactive Recharts charts (`StatusChart.tsx`), `HealthAndRiskCard.tsx`, upgraded `Analytics.tsx`, `Dashboard.tsx`, `History.tsx`, `MapPage.tsx` (matching exact 5 health bands), `Cases.tsx`, and `FilterBar.tsx` (`Filter by road`).
+- [x] Verify deterministic fixture calculations, permissions, under-observation median exclusion, CSV escaping, desktop & mobile UI in [phase6-analytics.test.ts](apps/api/test/phase6-analytics.test.ts) and [phase-six.spec.ts](tests/e2e/phase-six.spec.ts).
+
+### Future rehearsal & later enhancements (Awaiting further instructions)
+
+- [ ] Conduct full dry-run rehearsal without map tiles or vision and verify end-to-end keyboard/offline recovery.
 
 ### Phases 7–12 · Extended platform roadmap (Awaiting user instructions)
 
@@ -118,13 +124,17 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 5 | `npm test` (Node + Python) | Passed **9/9** Node/PostgreSQL integration tests (`auth`, `foundation`, `recurrence`, `dashboard-map`, `vision-integration`) AND **8/8** Python Vision unit tests (`test_health.py` + `test_analysis.py`, `0.685s`). |
 | Phase 5 | `npm run test:e2e` | Passed **13/13** Playwright Chromium tests (`1.7m`) with live FastAPI OpenCV running on port `8200` (including `phase-five.spec.ts` blurry/dark/usable preview, offline fallback + retry, reuse flag + inspector confirmation, and interactive slider/side-by-side/aligned diff/zoom/fullscreen at desktop and `390px` mobile). |
 | Phase 5 | Non-destructive migration & `npm run dev:demo` | Applied `20261222020000_phase5_image_analysis` to existing `.local/pg17` preserving all seeded records and verified live `/api/health` (`database: true`, `storage: true`, `vision: true`, `opencv: 5.1.0`, `detectorLoaded: false`). |
+| Phase 6 | Non-destructive migration & `npm run build` | Applied `20261222030000_phase6_repair_expenditure` on `.local/pg17`; `npm run build` passed cleanly across Prisma Client (`7.8.0`), `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web`. |
+| Phase 6 | `npm test` (Node + Python) | Passed **12/12** Node/PostgreSQL tests (`75.3s` with `--test-concurrency=2`, including 3 fixture math & integration tests in `phase6-analytics.test.ts`) AND **8/8** Python Vision unit tests (`0.760s`). |
+| Phase 6 | `npm run test:e2e` | Passed **14/14** Playwright Chromium tests (`2.3m`) with live OpenCV Vision on port `8200` (including `phase-six.spec.ts` covering Dashboard charts/road filter/CSV href, Road History explainability, Map 5-band legend, INR repair expenditure recording, Contractor insufficient-evidence guard, and `390px` mobile layout). |
+| Phase 6 | `npm run dev:demo` live endpoints | Verified live `GET /api/analytics/overview` against `.local/pg17` (`totalRoads=6 scoredRoads=5 insufficientData=1 expenditureInr=390000`). |
 
 ## Known issues and risks
 
 - The Cloud browser cannot reach OpenStreetMap tiles. The offline panel, site list and retry control were verified. Check online tiles on the presentation network before the demo.
 - This environment lacks a native Prisma download route. The pinned Prisma WebAssembly migration engine works here with Node 24.5+ and emits an experimental import warning.
 - Seed evidence uses labelled illustrations. Use locally supplied, non-identifying photos to demonstrate actual uploads.
-- The administrator recurrence page reports city volumes only. Confirmed recurrence and durability intervals need Phase 3 review rules.
+- For contractor analytics, sample sizes and active observation windows (`UNDER_OBSERVATION`) are excluded from recurrence-interval durability medians and flagged as insufficient for ranking below 2 completed approved repair cycles.
 - Email uniqueness applies across a database. Use different test emails for live and demo registration when they share a development database.
 - No pretrained detector weights are bundled by default (`detector_loaded: false`); an optional verified ONNX model + JSON manifest can be attached via `VISION_MODEL_PATH` without changing code. Without configured weights, the UI honestly states `"Detection unavailable"` and keeps manual classification active.
 - On Windows, Playwright `SIGTERM` teardown leaves `.local/e2e-*` temp directories behind (`playwright.config.ts` now falls back to installed Chrome/Edge if Playwright's Chromium is not downloaded).

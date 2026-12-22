@@ -63,6 +63,47 @@ export const sharedFilterSchema = z.object({
 })
 export type SharedFilters = z.infer<typeof sharedFilterSchema>
 
+export const inspectionRiskFactorSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  points: z.number(),
+  maxPoints: z.number(),
+  evidence: z.string(),
+})
+export type InspectionRiskFactor = z.infer<typeof inspectionRiskFactorSchema>
+
+export const inspectionRiskSchema = z.object({
+  score: z.number().min(0).max(100),
+  level: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW']),
+  summary: z.string(),
+  methodologyNote: z.string(),
+  factors: z.array(inspectionRiskFactorSchema),
+})
+export type InspectionRiskInfo = z.infer<typeof inspectionRiskSchema>
+
+export const healthFactorSchema = z.object({
+  key: z.enum(['severity', 'recurrence', 'delay', 'density', 'inspection']),
+  label: z.string(),
+  configuredWeight: z.number(),
+  effectiveWeight: z.number(),
+  rawScore: z.number().min(0).max(100).nullable(),
+  contribution: z.number().nullable(),
+  available: z.boolean(),
+  summary: z.string(),
+})
+export type HealthFactor = z.infer<typeof healthFactorSchema>
+
+export const healthBreakdownSchema = z.object({
+  score: z.number().min(0).max(100).nullable(),
+  label: z.string(),
+  coverageStatus: z.enum(['ADEQUATE', 'LIMITED', 'INSUFFICIENT']),
+  disclaimer: z.string(),
+  duplicateReportsExcluded: z.number().int().nonnegative(),
+  activeWeightTotal: z.number().nonnegative(),
+  factors: z.array(healthFactorSchema),
+})
+export type HealthBreakdown = z.infer<typeof healthBreakdownSchema>
+
 export const priorityInfoSchema = z.object({
   band: priorityBands,
   label: z.string(),
@@ -71,6 +112,10 @@ export const priorityInfoSchema = z.object({
   elapsedDays: z.number().nullable(),
   elapsedHours: z.number().nullable(),
   priorConfirmedRecurrences: z.number(),
+  riskScore: z.number().min(0).max(100).optional(),
+  riskLevel: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW']).optional(),
+  riskFactors: z.array(inspectionRiskFactorSchema).optional(),
+  methodologyNote: z.string().optional(),
 })
 
 export const siteSchema = z.object({
@@ -99,6 +144,9 @@ export const siteSchema = z.object({
   currentCondition: z.string().optional(),
   healthScore: z.number().min(0).max(100).nullable().optional(),
   healthLabel: z.string().optional(),
+  healthBreakdown: healthBreakdownSchema.optional(),
+  inspectionRisk: inspectionRiskSchema.optional(),
+  recordedExpenditureInr: z.number().nonnegative().optional(),
   contractorIds: z.array(z.string()).optional(),
 })
 
@@ -106,10 +154,182 @@ export const sitesSchema = z.object({
   dataset,
   sites: z.array(siteSchema),
   cities: z.array(z.string()).optional(),
+  roadOptions: z.array(z.object({ id: z.uuid(), road: z.string(), city: z.string() })).optional(),
   contractors: z
     .array(z.object({ id: z.uuid(), name: z.string(), city: z.string() }))
     .optional(),
 })
+
+export const contractorAnalyticsItemSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  city: z.string(),
+  origin,
+  active: z.boolean(),
+  assignedRepairs: z.number().int().nonnegative(),
+  approvedRepairs: z.number().int().nonnegative(),
+  pendingRepairs: z.number().int().nonnegative(),
+  rejectedRepairs: z.number().int().nonnegative(),
+  confirmedRepeatDamage: z.number().int().nonnegative(),
+  eligibleCycles: z.number().int().nonnegative(),
+  cyclesUnderObservation: z.number().int().nonnegative(),
+  observedRecurrenceRatePct: z.number().nullable(),
+  sufficientEvidence: z.boolean(),
+  avgCompletionHours: z.number().nullable(),
+  avgCompletionSampleSize: z.number().int().nonnegative(),
+  recordedExpenditureInr: z.number().int().nonnegative(),
+  expenditureRecordedCount: z.number().int().nonnegative(),
+  medianDurabilityDays: z.number().nullable(),
+  medianDurabilityHours: z.number().nullable(),
+  durabilitySampleSize: z.number().int().nonnegative(),
+  evidenceNote: z.string(),
+  _count: z.object({ defects: z.number().int().nonnegative(), repairs: z.number().int().nonnegative() }),
+})
+export type ContractorAnalyticsItem = z.infer<typeof contractorAnalyticsItemSchema>
+
+export const analyticsOverviewSchema = z.object({
+  dataset,
+  generatedAt: z.iso.datetime(),
+  filtersApplied: sharedFilterSchema,
+  roads: z.array(z.object({ id: z.uuid(), road: z.string(), city: z.string() })),
+  cityOptions: z.array(z.string()),
+  contractors: z
+    .array(z.object({ id: z.uuid(), name: z.string(), city: z.string() }))
+    .optional(),
+  overview: z.object({
+    totalRoads: z.number().int().nonnegative(),
+    scoredRoads: z.number().int().nonnegative(),
+    insufficientDataRoads: z.number().int().nonnegative(),
+    totalComplaints: z.number().int().nonnegative(),
+    uniqueDefects: z.number().int().nonnegative(),
+    totalRepairs: z.number().int().nonnegative(),
+    approvedRepairs: z.number().int().nonnegative(),
+    pendingRepairs: z.number().int().nonnegative(),
+    rejectedRepairs: z.number().int().nonnegative(),
+    eligibleCycles: z.number().int().nonnegative(),
+    cyclesUnderObservation: z.number().int().nonnegative(),
+    confirmedRecurrences: z.number().int().nonnegative(),
+    observedRecurrenceRatePct: z.number().nullable(),
+    medianDurabilityDays: z.number().nullable(),
+    medianDurabilityHours: z.number().nullable(),
+    durabilitySampleSize: z.number().int().nonnegative(),
+    totalRecordedExpenditureInr: z.number().int().nonnegative(),
+    repairsWithExpenditure: z.number().int().nonnegative(),
+    overdueInspectionCount: z.number().int().nonnegative(),
+  }),
+  monthlyTrends: z.array(
+    z.object({
+      period: z.string(),
+      label: z.string(),
+      complaints: z.number().int().nonnegative(),
+      uniqueDefects: z.number().int().nonnegative(),
+      repairsSubmitted: z.number().int().nonnegative(),
+      approvedRepairs: z.number().int().nonnegative(),
+      confirmedRecurrences: z.number().int().nonnegative(),
+      expenditureInr: z.number().int().nonnegative(),
+    }),
+  ),
+  completionDistribution: z.array(
+    z.object({
+      status: z.enum(['APPROVED', 'SUBMITTED', 'REJECTED']),
+      label: z.string(),
+      count: z.number().int().nonnegative(),
+      denominator: z.number().int().nonnegative(),
+      sharePct: z.number(),
+    }),
+  ),
+  categoryDistribution: z.array(
+    z.object({
+      category: z.string(),
+      count: z.number().int().nonnegative(),
+      openCount: z.number().int().nonnegative(),
+      denominator: z.number().int().nonnegative(),
+      sharePct: z.number(),
+    }),
+  ),
+  healthDistribution: z.array(
+    z.object({
+      band: z.string(),
+      range: z.string(),
+      count: z.number().int().nonnegative(),
+      denominator: z.number().int().nonnegative(),
+      sharePct: z.number(),
+    }),
+  ),
+  cityExpenditure: z.array(
+    z.object({
+      city: z.string(),
+      expenditureInr: z.number().int().nonnegative(),
+      repairsWithCost: z.number().int().nonnegative(),
+      totalRepairs: z.number().int().nonnegative(),
+      approvedRepairs: z.number().int().nonnegative(),
+      reports: z.number().int().nonnegative(),
+      confirmedRecurrences: z.number().int().nonnegative(),
+    }),
+  ),
+  frequentRoads: z.array(
+    z.object({
+      siteId: z.uuid(),
+      road: z.string(),
+      city: z.string(),
+      landmark: z.string().nullable(),
+      approvedRepairs: z.number().int().nonnegative(),
+      totalRepairs: z.number().int().nonnegative(),
+      confirmedRecurrences: z.number().int().nonnegative(),
+      recordedExpenditureInr: z.number().int().nonnegative(),
+      medianDurabilityDays: z.number().nullable(),
+      durabilitySampleSize: z.number().int().nonnegative(),
+      healthScore: z.number().nullable(),
+      healthLabel: z.string(),
+    }),
+  ),
+  overdueInspections: z.array(
+    z.object({
+      inspectionId: z.uuid(),
+      defectId: z.uuid(),
+      siteId: z.uuid(),
+      road: z.string(),
+      city: z.string(),
+      category: z.string(),
+      severity: severities,
+      inspectorName: z.string(),
+      scheduledAt: z.iso.datetime(),
+      overdueDays: z.number().int().nonnegative(),
+      overdueHours: z.number().int().nonnegative(),
+      overdueLabel: z.string(),
+      riskScore: z.number().min(0).max(100),
+      riskLevel: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW']),
+    }),
+  ),
+  roadScores: z.array(
+    z.object({
+      siteId: z.uuid(),
+      road: z.string(),
+      city: z.string(),
+      landmark: z.string().nullable(),
+      origin,
+      severity: severities,
+      totalReports: z.number().int().nonnegative(),
+      uniqueDefects: z.number().int().nonnegative(),
+      openDefects: z.number().int().nonnegative(),
+      approvedRepairs: z.number().int().nonnegative(),
+      confirmedRecurrences: z.number().int().nonnegative(),
+      recordedExpenditureInr: z.number().int().nonnegative(),
+      healthBreakdown: healthBreakdownSchema,
+      inspectionRisk: inspectionRiskSchema,
+    }),
+  ),
+  contractorAnalytics: z.array(contractorAnalyticsItemSchema).optional(),
+  // Legacy keys preserved for existing admin dashboard consumers
+  cities: z.array(
+    z.object({
+      city: z.string(),
+      reports: z.number().int().nonnegative(),
+      approved: z.number().int().nonnegative(),
+    }),
+  ),
+})
+export type AnalyticsOverviewData = z.infer<typeof analyticsOverviewSchema>
 
 export const dashboardSchema = z.object({
   dataset,
@@ -192,6 +412,7 @@ export const dashboardSchema = z.object({
     )
     .optional(),
   cities: z.array(z.string()).optional(),
+  roadOptions: z.array(z.object({ id: z.uuid(), road: z.string(), city: z.string() })).optional(),
   contractors: z
     .array(z.object({ id: z.uuid(), name: z.string(), city: z.string() }))
     .optional(),
@@ -555,6 +776,7 @@ export type CaseRecord = {
     startedAt: string | null
     completedAt: string
     notes: string
+    expenditureInr?: number | null
     status: 'APPROVED' | 'REJECTED' | 'SUBMITTED'
     contractor: Contractor | null
     images: ImageAnalysisSummary[]
@@ -642,6 +864,9 @@ export type RoadIdentitySummary = {
   approvedRepairCount: number
   currentCondition: string
   priority: PriorityInfo | null
+  healthBreakdown?: HealthBreakdown
+  inspectionRisk?: InspectionRiskInfo
+  recordedExpenditureInr?: number
   contractors: Contractor[]
   inspections: {
     id: string

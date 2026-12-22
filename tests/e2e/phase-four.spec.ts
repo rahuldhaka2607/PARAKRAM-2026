@@ -61,7 +61,7 @@ test('dashboard cards, distribution, recurrence trends, filters and cache invali
   await page.reload()
   await expect(page.getByText(expectedTotal)).toBeVisible()
   await page.getByLabel('Filter by severity').selectOption('CRITICAL')
-  await expect(page.getByText('Sector 18 Market Road').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Sector 18 Market Road/ }).first()).toBeVisible()
 })
 
 test('live map visualization modes, clustering, draggable pin, denied GPS, tile failure and mobile layout', async ({

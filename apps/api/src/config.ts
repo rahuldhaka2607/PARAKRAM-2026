@@ -15,8 +15,26 @@ export const configSchema = z
     VERY_EARLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     EARLY_DAYS: z.coerce.number().int().min(2).max(730).default(90),
     MODERATE_DAYS: z.coerce.number().int().min(3).max(1825).default(180),
+    HEALTH_WEIGHT_SEVERITY: z.coerce.number().int().min(0).max(100).default(30),
+    HEALTH_WEIGHT_RECURRENCE: z.coerce.number().int().min(0).max(100).default(25),
+    HEALTH_WEIGHT_DELAY: z.coerce.number().int().min(0).max(100).default(20),
+    HEALTH_WEIGHT_DENSITY: z.coerce.number().int().min(0).max(100).default(15),
+    HEALTH_WEIGHT_INSPECTION: z.coerce.number().int().min(0).max(100).default(10),
   })
   .superRefine((value, ctx) => {
+    const healthSum =
+      value.HEALTH_WEIGHT_SEVERITY +
+      value.HEALTH_WEIGHT_RECURRENCE +
+      value.HEALTH_WEIGHT_DELAY +
+      value.HEALTH_WEIGHT_DENSITY +
+      value.HEALTH_WEIGHT_INSPECTION
+    if (healthSum !== 100) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Road health weights must sum to 100.',
+        path: ['HEALTH_WEIGHT_SEVERITY'],
+      })
+    }
     if (!(value.VERY_EARLY_DAYS < value.EARLY_DAYS && value.EARLY_DAYS < value.MODERATE_DAYS)) {
       ctx.addIssue({
         code: 'custom',

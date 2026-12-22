@@ -4,6 +4,7 @@ import {
   Camera,
   ClipboardList,
   Clock3,
+  Download,
   Wrench,
   MapPinned,
   ArrowUpRight,
@@ -20,17 +21,27 @@ import {
 import { severityLabels, type Severity } from '@roadwatch/contracts'
 import { useSession } from '@/lib/session'
 import { navigationFor, workTitle } from '@/lib/navigation'
-import { useDashboard } from '@/lib/queries'
-import { filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
+import { useAnalyticsOverview, useDashboard } from '@/lib/queries'
+import { filterQueryString, filtersToSearchParams, readFilters, withFilters } from '@/lib/filters'
 import { dateTime, indianDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Heading, Loading, Failure, Empty } from '@/components/Common'
 import { FilterBar } from '@/components/FilterBar'
 import { Scene } from '@/components/Brand'
+import { formatInr, healthToneClass, riskToneClass } from '@/components/HealthAndRiskCard'
 
 const StatusChart = lazy(() => import('./StatusChart'))
 const RecurrenceTrendsChart = lazy(() =>
   import('./StatusChart').then((m) => ({ default: m.RecurrenceTrendsChart })),
+)
+const CategoryDistributionChart = lazy(() =>
+  import('./StatusChart').then((m) => ({ default: m.CategoryDistributionChart })),
+)
+const HealthDistributionChart = lazy(() =>
+  import('./StatusChart').then((m) => ({ default: m.HealthDistributionChart })),
+)
+const ExpenditureChart = lazy(() =>
+  import('./StatusChart').then((m) => ({ default: m.ExpenditureChart })),
 )
 
 const quick = [
@@ -52,6 +63,10 @@ export default function Dashboard() {
     filters,
     isStaff ? user?.id ?? 'staff' : 'public',
   )
+  const analytics = useAnalyticsOverview(filters, isStaff ? user?.id ?? 'staff' : 'public')
+  const qs = filterQueryString(filters)
+  const exportCsvUrl =
+    '/api/analytics/export.csv?' + new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(qs)), scope: 'roads' }).toString()
 
   const listTarget = (overrides: Parameters<typeof withFilters>[2]) =>
     isStaff ? withFilters('/my-reports', filters, overrides) : withFilters('/live-map', filters, overrides)
@@ -137,6 +152,12 @@ export default function Dashboard() {
         description={'Road network overview · ' + indianDate.format(new Date())}
       >
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <a href={exportCsvUrl} download>
+              <Download size={15} />
+              Export CSV
+            </a>
+          </Button>
           <Button variant="outline" asChild>
             <Link to={withFilters('/live-map', filters)}>
               <MapPinned />
@@ -166,6 +187,7 @@ export default function Dashboard() {
         onChange={(next) => setParams(filtersToSearchParams(next))}
         onReset={() => setParams({})}
         cities={data?.cities ?? []}
+        roads={data?.roadOptions ?? []}
         contractors={isStaff ? data?.contractors : undefined}
       />
 
@@ -232,10 +254,24 @@ export default function Dashboard() {
                             <b>{item.road}</b>
                             <span className="text-muted">· {item.city}</span>
                             <span className="tag">{severityLabels[item.severity as Severity]}</span>
+                            {item.priority.riskScore != null && item.priority.riskLevel && (
+                              <span className={'tag ' + riskToneClass(item.priority.riskLevel)}>
+                                Risk {item.priority.riskScore}/100
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
                             {item.priority.reason}
                           </p>
+                          {item.priority.riskFactors && item.priority.riskFactors.length > 0 && (
+                            <p className="text-[11px] text-muted mt-0.5">
+                              {item.priority.riskFactors
+                                .filter((f) => f.points > 0)
+                                .slice(0, 3)
+                                .map((f) => `${f.label}: ${f.points}/${f.maxPoints} pts`)
+                                .join(' · ')}
+                            </p>
+                          )}
                         </div>
                         <span className="text-xs text-muted shrink-0">
                           {item.openDefects} open · {item.confirmedRecurrences} recurrence(s)
@@ -410,6 +446,113 @@ export default function Dashboard() {
               )}
             </section>
           </div>
+
+          {analytics.data && (
+            <div className="grid xl:grid-cols-2 gap-5">
+              <section className="panel p-4 sm:p-5 grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold tracking-tight">Road health distribution</h3>
+                  <span className="text-xs text-muted">
+                    Prototype report-based indicator · {analytics.data.overview.scoredRoads}/
+                    {analytics.data.overview.totalRoads} scored
+                  </span>
+                </div>
+                <Suspense fallback={<Loading />}>
+                  <HealthDistributionChart data={analytics.data.healthDistribution} />
+                </Suspense>
+              </section>
+
+              <section className="panel p-4 sm:p-5 grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold tracking-tight">
+                    Damage category distribution
+                  </h3>
+                  <span className="text-xs text-muted">
+                    Denominator: {analytics.data.overview.uniqueDefects} unique defect(s)
+                  </span>
+                </div>
+                {analytics.data.categoryDistribution.length ? (
+                  <Suspense fallback={<Loading />}>
+                    <CategoryDistributionChart data={analytics.data.categoryDistribution} />
+                  </Suspense>
+                ) : (
+                  <Empty
+                    icon={<ClipboardList size={28} />}
+                    title="No category data"
+                    description="Adjust filters to view defect categories."
+                  />
+                )}
+              </section>
+
+              <section className="panel p-4 sm:p-5 grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold tracking-tight">
+                    Location-wise recorded expenditure
+                  </h3>
+                  <span className="text-xs text-muted">
+                    Total {formatInr(analytics.data.overview.totalRecordedExpenditureInr)} (
+                    {analytics.data.overview.repairsWithExpenditure} repair(s))
+                  </span>
+                </div>
+                {analytics.data.cityExpenditure.length ? (
+                  <Suspense fallback={<Loading />}>
+                    <ExpenditureChart data={analytics.data.cityExpenditure} />
+                  </Suspense>
+                ) : (
+                  <p className="text-xs text-muted">No recorded expenditure in current scope.</p>
+                )}
+              </section>
+
+              <section className="panel flex flex-col">
+                <div className="panel-head border-b border-line">
+                  <h3>Frequently repaired &amp; overdue roads</h3>
+                  <Link
+                    to={withFilters('/live-map', filters)}
+                    className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
+                  >
+                    Map health view
+                    <ArrowUpRight size={15} />
+                  </Link>
+                </div>
+                <div className="p-4 grid gap-2 text-xs sm:text-sm">
+                  {analytics.data.overdueInspections.slice(0, 2).map((ins) => (
+                    <Link
+                      key={ins.inspectionId}
+                      to={'/road-history?site=' + ins.siteId}
+                      className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-2.5 flex justify-between items-center gap-2"
+                    >
+                      <span>
+                        <b>Overdue:</b> {ins.road}, {ins.city} · {ins.overdueLabel}
+                      </span>
+                      <span className={'tag ' + riskToneClass(ins.riskLevel)}>
+                        Risk {ins.riskScore}/100
+                      </span>
+                    </Link>
+                  ))}
+                  {analytics.data.frequentRoads.slice(0, 3).map((r) => (
+                    <Link
+                      key={r.siteId}
+                      to={'/road-history?site=' + r.siteId}
+                      className="rounded-lg border border-line bg-surface p-2.5 flex justify-between items-center gap-2 hover:border-blue-400 transition"
+                    >
+                      <span>
+                        <b>{r.road}</b> · {r.totalRepairs} repair(s) ({r.approvedRepairs} approved) ·{' '}
+                        {formatInr(r.recordedExpenditureInr)}
+                      </span>
+                      <span className={'tag ' + healthToneClass(r.healthScore)}>
+                        {r.healthScore != null ? `${r.healthScore}/100` : 'Insufficient data'}
+                      </span>
+                    </Link>
+                  ))}
+                  {!analytics.data.frequentRoads.length && !analytics.data.overdueInspections.length && (
+                    <p className="text-xs text-muted">
+                      No frequent repairs or overdue inspections in this filter scope.
+                    </p>
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
         </>
       )}
     </div>

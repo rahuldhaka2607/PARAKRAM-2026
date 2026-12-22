@@ -29,6 +29,7 @@ import { FilterBar } from '@/components/FilterBar'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
 import { ImageQualityBadge } from '@/components/ImageQualityBadge'
 import { PhotoCompare, type ComparablePhoto } from '@/components/PhotoCompare'
+import { formatInr } from '@/components/HealthAndRiskCard'
 
 export const useCases = (id?: string, filters?: SharedFilters) => {
   const qs = filterQueryString(filters)
@@ -57,7 +58,17 @@ function Action({
     if (upload) {
       const evidence = new FormData()
       evidence.append('photo', form.get('photo') as File)
-      evidence.append('details', JSON.stringify({ notes: form.get('notes') }))
+      const rawCost = String(form.get('expenditureInr') ?? '').trim()
+      const expenditureInr = rawCost ? Number(rawCost) : undefined
+      evidence.append(
+        'details',
+        JSON.stringify({
+          notes: form.get('notes'),
+          ...(expenditureInr !== undefined && Number.isFinite(expenditureInr)
+            ? { expenditureInr }
+            : {}),
+        }),
+      )
       return api('/cases/' + id + '/repairs', 'POST', evidence)
     }
     if (form.has('scheduledAt')) {
@@ -292,9 +303,20 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
             {item.site.latitude.toFixed(5)}, {item.site.longitude.toFixed(5)}
           </p>
           {item.priority && (
-            <p className="text-xs font-medium text-link mt-1.5">
-              Inspection priority: {item.priority.reason}
-            </p>
+            <div className="mt-1.5 grid gap-0.5">
+              <p className="text-xs font-medium text-link">
+                Inspection priority: {item.priority.reason}
+                {item.priority.riskScore != null ? ` · Risk ${item.priority.riskScore}/100` : ''}
+              </p>
+              {item.priority.riskFactors && item.priority.riskFactors.length > 0 && (
+                <p className="text-[11px] text-muted">
+                  {item.priority.riskFactors
+                    .filter((f) => f.points > 0)
+                    .map((f) => `${f.label}: ${f.points}/${f.maxPoints} pts`)
+                    .join(' · ')}
+                </p>
+              )}
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -434,6 +456,7 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
                 <h4 className="font-semibold">Repair · {r.status.toLowerCase()}</h4>
                 <p className="text-muted mt-1">
                   {r.contractor?.name} · {dateTime(r.completedAt)}
+                  {r.expenditureInr != null ? ` · Expenditure: ${formatInr(r.expenditureInr)}` : ''}
                 </p>
                 <p className="mt-2">{r.notes}</p>
               </div>
@@ -561,6 +584,12 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
           </Field>
           <Field label="Completion notes">
             <textarea name="notes" required minLength={3} maxLength={1000} />
+          </Field>
+          <Field
+            label="Recorded expenditure (₹ INR, optional)"
+            hint="Enter whole rupees spent if verified from work bill."
+          >
+            <input type="number" name="expenditureInr" min={0} max={100000000} step={1} placeholder="e.g. 95000" />
           </Field>
         </Action>
       )}

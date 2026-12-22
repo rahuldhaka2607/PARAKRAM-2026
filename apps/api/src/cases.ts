@@ -19,6 +19,11 @@ import { Problem, ensure } from './http.js'
 import { imageSelect, receive, serializeImageSummary, storePhoto } from './evidence.js'
 import { dateBounds, parseSharedFilters } from './analytics.js'
 import {
+  computeInspectionRisk,
+  computeRoadHealthBreakdown,
+  healthWeightsFromConfig,
+} from './health-risk.js'
+import {
   analyzeSiteMemory,
   classifyPriorityBand,
   comparePriority,
@@ -283,6 +288,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             id: true,
             origin: true,
             category: true,
+            severity: true,
             status: true,
             createdAt: true,
             contractor: true,
@@ -315,6 +321,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             id: true,
             origin: true,
             defectId: true,
+            reporterId: true,
             observedAt: true,
             createdAt: true,
             description: true,
@@ -345,6 +352,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             completedAt: true,
             createdAt: true,
             notes: true,
+            expenditureInr: true,
             status: true,
             contractor: true,
             images,
@@ -419,10 +427,72 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       })),
     ].sort((a, b) => b.time.getTime() - a.time.getTime())
 
+    const nowRef = new Date()
+    const approvedInHistory = repairs.filter((r) => r.status === 'APPROVED')
+    const earlyConfirmedInHistory = memory.cycles.filter(
+      (c) =>
+        c.recurrenceCount === 1 &&
+        c.elapsedDays !== null &&
+        c.elapsedDays <= thresholds.veryEarlyDays,
+    ).length
+    const pendingRecurrencesInHistory = reports.filter(
+      (r) =>
+        r.recurrenceStatus === 'PENDING_REVIEW' && r.status !== 'DUPLICATE' && r.status !== 'REJECTED',
+    ).length
+    const overdueInspectionsInHistory = inspections.filter(
+      (ins) => ins.inspectedAt === null && ins.scheduledAt.getTime() < nowRef.getTime(),
+    ).length
+    const activeDefectsInHistory = defects.filter((d) => {
+      const linked = reports.filter((r) => r.defectId === d.id)
+      const isUnique =
+        !linked.length || linked.some((r) => r.status === 'PENDING' || r.status === 'CONFIRMED')
+      return isUnique && d.status !== 'REPAIRED'
+    })
+
+    const healthBreakdown = computeRoadHealthBreakdown({
+      now: nowRef,
+      weights: healthWeightsFromConfig(config),
+      defects,
+      reports,
+      repairs,
+      inspections,
+      confirmedRecurrences: memory.summary.confirmedRecurringCount,
+      pendingRecurrences: pendingRecurrencesInHistory,
+      earlyConfirmedRecurrences: earlyConfirmedInHistory,
+    })
+
+    const inspectionRisk = computeInspectionRisk({
+      now: nowRef,
+      openDefects: activeDefectsInHistory,
+      reports: reports.map((r) => ({
+        id: r.id,
+        defectId: r.defectId,
+        status: r.status,
+        observedAt: r.observedAt,
+        reporterId: r.reporterId,
+        supportCount: r.supports.length,
+      })),
+      approvedRepairs: approvedInHistory,
+      overdueInspections: overdueInspectionsInHistory,
+      confirmedRecurrences: memory.summary.confirmedRecurringCount,
+      pendingRecurrences: pendingRecurrencesInHistory,
+      pendingIntervalDays:
+        memory.summary.priority && memory.summary.priority.band !== 'BASELINE'
+          ? memory.summary.priority.elapsedDays
+          : null,
+    })
+
+    const recordedExpenditureInr = repairs.reduce((s, r) => s + (r.expenditureInr ?? 0), 0)
+
     res.json({
       site: road,
       events,
-      summary: memory.summary,
+      summary: {
+        ...memory.summary,
+        healthBreakdown,
+        inspectionRisk,
+        recordedExpenditureInr,
+      },
       cycles: memory.cycles,
       recurrenceAlerts: memory.recurrenceAlerts,
       timeline: memory.timeline,
@@ -517,6 +587,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 startedAt: true,
                 completedAt: true,
                 notes: true,
+                expenditureInr: true,
                 contractor: true,
                 images,
                 verifications: {
@@ -1074,7 +1145,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     protect(['MUNICIPAL_OFFICER'], async (req, res, user) => {
       const id = z.uuid().parse(req.params.id)
       const { bytes, details } = await receive(req, res)
-      const { notes } = z.strictObject({ notes: note }).parse(details)
+      const { notes, expenditureInr } = z
+        .strictObject({
+          notes: note,
+          expenditureInr: z.coerce.number().int().min(0).max(100000000).nullable().optional(),
+        })
+        .parse(details)
       const repair = await storePhoto(bytes, config, db, user.id, (photo) =>
         db.$transaction(
           async (tx) => {
@@ -1114,6 +1190,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 officerId: user.id,
                 contractorId: contractor.id,
                 notes,
+                expenditureInr: expenditureInr ?? null,
                 startedAt: startedLog?.createdAt ?? null,
                 completedAt: new Date(),
                 photoKey: photo.storageKey,

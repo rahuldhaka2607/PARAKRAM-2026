@@ -1,11 +1,16 @@
 import type { Express } from 'express'
 import { z } from 'zod'
-import { roles, contractorSchema } from '@roadwatch/contracts'
-import type { PrismaClient, Dataset } from './generated/client.js'
-import { safeUser, type Protect } from './auth.js'
+import { analyticsOverviewSchema, roles, contractorSchema } from '@roadwatch/contracts'
+import type { PrismaClient } from './generated/client.js'
+import { type Protect } from './auth.js'
+import { safeUser } from './auth.js'
 import { ensure } from './http.js'
+import type { Config } from './config.js'
+import { parseSharedFilters } from './analytics.js'
+import { buildAnalyticsOverviewPayload } from './analytics-advanced.js'
 
-export function installAdmin(app: Express, db: PrismaClient, dataset: Dataset, protect: Protect) {
+export function installAdmin(app: Express, db: PrismaClient, config: Config, protect: Protect) {
+  const dataset = config.DATASET
   const admin = ['ADMINISTRATOR' as const]
   app.get(
     '/api/admin/users',
@@ -100,33 +105,10 @@ export function installAdmin(app: Express, db: PrismaClient, dataset: Dataset, p
   )
   app.get(
     '/api/admin/analytics',
-    protect(admin, async (_req, res) => {
-      const contractors = await db.contractor.findMany({
-        where: { dataset },
-        orderBy: { name: 'asc' },
-        select: {
-          name: true,
-          id: true,
-          city: true,
-          origin: true,
-          _count: { select: { defects: true, repairs: { where: { status: 'APPROVED' } } } },
-        },
-      })
-      const cities = await db.roadSegment.findMany({
-        where: { dataset },
-        select: {
-          city: true,
-          _count: { select: { reports: true, repairs: { where: { status: 'APPROVED' } } } },
-        },
-      })
-      const counts = new Map<string, { city: string; reports: number; approved: number }>()
-      for (const s of cities) {
-        const item = counts.get(s.city) ?? { city: s.city, reports: 0, approved: 0 }
-        item.reports += s._count.reports
-        item.approved += s._count.repairs
-        counts.set(s.city, item)
-      }
-      res.json({ contractors, cities: [...counts.values()] })
+    protect(admin, async (req, res) => {
+      const filters = parseSharedFilters(req.query)
+      const payload = await buildAnalyticsOverviewPayload(db, config, filters, true)
+      res.json(analyticsOverviewSchema.parse(payload))
     }),
   )
 }

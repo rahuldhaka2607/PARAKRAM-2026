@@ -10,6 +10,11 @@ import {
 import type { Config } from './config.js'
 import type { PrismaClient } from './generated/client.js'
 import { analyzeSiteMemory, comparePriority, thresholdsFromConfig } from './recurrence.js'
+import {
+  computeInspectionRisk,
+  computeRoadHealthBreakdown,
+  healthWeightsFromConfig,
+} from './health-risk.js'
 
 const images = { select: { id: true } }
 
@@ -60,46 +65,9 @@ export function computeMedian(values: number[]): number | null {
   return Math.round(raw * 10) / 10
 }
 
-function highestSeverity(list: Severity[]): Severity {
+export function highestSeverity(list: Severity[]): Severity {
   if (!list.length) return 'LOW'
   return [...list].sort((a, b) => severityWeight[b] - severityWeight[a])[0]
-}
-
-function computeRoadHealth(params: {
-  totalReports: number
-  approvedRepairs: number
-  confirmedRecurrences: number
-  pendingRecurrences: number
-  openDefects: { severity: Severity }[]
-}): { healthScore: number | null; healthLabel: string } {
-  const { totalReports, approvedRepairs, confirmedRecurrences, pendingRecurrences, openDefects } =
-    params
-  if (totalReports === 0 && approvedRepairs === 0) {
-    return { healthScore: null, healthLabel: 'Unavailable (no history)' }
-  }
-  let score = 100
-  const penaltyMap: Record<Severity, number> = {
-    CRITICAL: 35,
-    HIGH: 25,
-    MEDIUM: 15,
-    LOW: 8,
-  }
-  for (const d of openDefects) score -= penaltyMap[d.severity]
-  score -= confirmedRecurrences * 15
-  score -= pendingRecurrences * 8
-  if (openDefects.length === 0 && approvedRepairs > 0) {
-    score = Math.min(100, score + Math.min(10, approvedRepairs * 3))
-  }
-  const healthScore = Math.max(5, Math.min(100, score))
-  const healthLabel =
-    healthScore >= 80
-      ? 'Good'
-      : healthScore >= 55
-        ? 'Fair'
-        : healthScore >= 30
-          ? 'Poor'
-          : 'Critical'
-  return { healthScore, healthLabel }
 }
 
 function actionTitle(action: string, details: string | null) {
@@ -198,6 +166,7 @@ export async function loadFilteredWorkspace(
                 scheduledAt: true,
                 inspectedAt: true,
                 findings: true,
+                inspector: { select: { name: true } },
               },
             },
             logs: {
@@ -221,6 +190,7 @@ export async function loadFilteredWorkspace(
             id: true,
             origin: true,
             defectId: true,
+            reporterId: true,
             observedAt: true,
             createdAt: true,
             description: true,
@@ -249,6 +219,7 @@ export async function loadFilteredWorkspace(
             completedAt: true,
             createdAt: true,
             notes: true,
+            expenditureInr: true,
             status: true,
             contractor: true,
             images,
@@ -297,9 +268,13 @@ export async function loadFilteredWorkspace(
       scheduledAt: Date
       inspectedAt: Date | null
       findings: string | null
+      inspector: { name: string }
     }[]
     matchingCycles: ReturnType<typeof analyzeSiteMemory>['cycles']
     priority: PriorityInfo | null
+    healthBreakdown: ReturnType<typeof computeRoadHealthBreakdown>
+    inspectionRisk: ReturnType<typeof computeInspectionRisk>
+    recordedExpenditureInr: number
     severity: Severity
     confirmedRecurrences: number
     pendingRecurrences: number
@@ -482,20 +457,81 @@ export async function loadFilteredWorkspace(
     const cycleDurations = matchingCycles
       .filter((c) => c.recurrenceCount === 1 && c.elapsedDays !== null)
       .map((c) => c.elapsedDays!)
-    const { healthScore, healthLabel } = computeRoadHealth({
-      totalReports: matchingReports.length,
-      approvedRepairs: approvedInScope.length,
-      confirmedRecurrences: confirmedRecurrencesInScope,
-      pendingRecurrences: pendingRecurrencesInScope,
-      openDefects: activeDefects,
-    })
-
+    const earlyConfirmedCount = matchingCycles.filter(
+      (c) => c.recurrenceCount === 1 && c.elapsedDays !== null && c.elapsedDays <= thresholds.veryEarlyDays,
+    ).length
     const matchingInspections = inspections.filter(
       (ins) =>
         matchingDefectIdSet.has(ins.defectId) ||
         (!hasDefectFilter && !hasDateFilter && inDateRange(ins.scheduledAt)),
     )
     const pendingInspections = matchingInspections.filter((i) => i.inspectedAt === null).length
+    const nowRef = new Date()
+    const overdueInspectionsCount = matchingInspections.filter(
+      (i) => i.inspectedAt === null && i.scheduledAt.getTime() < nowRef.getTime(),
+    ).length
+
+    const healthBreakdown = computeRoadHealthBreakdown({
+      now: nowRef,
+      weights: healthWeightsFromConfig(config),
+      defects: matchingDefects,
+      reports: matchingReports,
+      repairs: matchingRepairs,
+      inspections: matchingInspections,
+      confirmedRecurrences: confirmedRecurrencesInScope,
+      pendingRecurrences: pendingRecurrencesInScope,
+      earlyConfirmedRecurrences: earlyConfirmedCount,
+    })
+
+    const inspectionRisk = computeInspectionRisk({
+      now: nowRef,
+      openDefects: activeDefects,
+      reports: matchingReports.map((r) => ({
+        id: r.id,
+        defectId: r.defectId,
+        status: r.status,
+        observedAt: r.observedAt,
+        reporterId: r.reporterId,
+        supportCount: r.supports.length,
+      })),
+      approvedRepairs: approvedInScope,
+      overdueInspections: overdueInspectionsCount,
+      confirmedRecurrences: confirmedRecurrencesInScope,
+      pendingRecurrences: pendingRecurrencesInScope,
+      pendingIntervalDays:
+        mem.summary.priority && mem.summary.priority.band !== 'BASELINE'
+          ? mem.summary.priority.elapsedDays
+          : null,
+    })
+
+    const enrichedPriority: PriorityInfo | null = mem.summary.priority
+      ? {
+          ...mem.summary.priority,
+          riskScore: inspectionRisk.score,
+          riskLevel: inspectionRisk.level,
+          riskFactors: inspectionRisk.factors,
+          methodologyNote: inspectionRisk.methodologyNote,
+        }
+      : inspectionRisk.score > 0
+        ? {
+            band: 'BASELINE',
+            label: `${inspectionRisk.level} inspection risk`,
+            rank: inspectionRisk.level === 'CRITICAL' ? 1 : inspectionRisk.level === 'HIGH' ? 2 : 3,
+            reason: inspectionRisk.summary,
+            elapsedDays: null,
+            elapsedHours: null,
+            priorConfirmedRecurrences: confirmedRecurrencesInScope,
+            riskScore: inspectionRisk.score,
+            riskLevel: inspectionRisk.level,
+            riskFactors: inspectionRisk.factors,
+            methodologyNote: inspectionRisk.methodologyNote,
+          }
+        : null
+
+    const recordedExpenditureInr = matchingRepairs.reduce(
+      (sum, r) => sum + (r.expenditureInr ?? 0),
+      0,
+    )
 
     const contractorIds = isStaff
       ? [
@@ -525,10 +561,13 @@ export async function loadFilteredWorkspace(
         ? approvedInScope[approvedInScope.length - 1].completedAt.toISOString()
         : null,
       medianDurabilityDays: computeMedian(cycleDurations),
-      priority: mem.summary.priority,
+      priority: enrichedPriority,
       currentCondition: mem.summary.currentCondition,
-      healthScore,
-      healthLabel,
+      healthScore: healthBreakdown.score,
+      healthLabel: healthBreakdown.label,
+      healthBreakdown,
+      inspectionRisk,
+      recordedExpenditureInr,
       ...(contractorIds ? { contractorIds } : {}),
     }
 
@@ -559,7 +598,10 @@ export async function loadFilteredWorkspace(
       matchingRepairs,
       matchingInspections,
       matchingCycles,
-      priority: mem.summary.priority,
+      priority: enrichedPriority,
+      healthBreakdown,
+      inspectionRisk,
+      recordedExpenditureInr,
       severity: siteSeverity,
       confirmedRecurrences: confirmedRecurrencesInScope,
       pendingRecurrences: pendingRecurrencesInScope,
@@ -567,9 +609,12 @@ export async function loadFilteredWorkspace(
     })
   }
 
+  const allRoadsList = [...new Map(segments.map((s) => [s.id, { id: s.id, road: s.road, city: s.city }])).values()]
+
   return {
     dataset,
     allCities,
+    allRoads: allRoadsList,
     contractors: isStaff ? staffContractors : undefined,
     siteEntries,
   }
@@ -586,6 +631,7 @@ export async function buildSitesPayload(
     dataset: data.dataset,
     sites: data.siteEntries.map((e) => e.sitePayload),
     cities: data.allCities,
+    roadOptions: data.allRoads,
     ...(data.contractors ? { contractors: data.contractors } : {}),
   }
 }
@@ -700,7 +746,11 @@ export async function buildDashboardPayload(
 
   const priorityQueue = siteEntries
     .filter((e) => e.priority !== null)
-    .sort((a, b) => comparePriority(a.priority, b.priority))
+    .sort((a, b) => {
+      const pCmp = comparePriority(a.priority, b.priority)
+      if (pCmp !== 0) return pCmp
+      return (b.inspectionRisk.score ?? 0) - (a.inspectionRisk.score ?? 0)
+    })
     .map((e) => {
       const targetDefect =
         e.matchingDefects.find((d) => d.status !== 'REPAIRED') ?? e.matchingDefects[0] ?? null
@@ -741,6 +791,7 @@ export async function buildDashboardPayload(
     recurrenceTrends,
     priorityQueue,
     cities: data.allCities,
+    roadOptions: data.allRoads,
     ...(data.contractors ? { contractors: data.contractors } : {}),
   }
 }

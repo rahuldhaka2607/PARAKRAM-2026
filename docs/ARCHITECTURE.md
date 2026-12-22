@@ -1,6 +1,6 @@
 # RoadWatch AI architecture and folder structure
 
-Phase 5 implements guest access, authenticated role workflows, private photo storage, PostgreSQL repair memory/recurrence tracking, synchronized Leaflet map & dashboard analytics, and OpenCV image quality/comparison/reuse analysis. See the [development checklist](../PROGRESS.md).
+Phase 6 implements guest access, authenticated role workflows, private photo storage, PostgreSQL repair memory/recurrence tracking, synchronized Leaflet map & dashboard analytics, OpenCV image quality/comparison/reuse analysis, and explainable road health, inspection risk, expenditure & contractor analytics. See the [development checklist](../PROGRESS.md).
 
 ## System boundaries
 
@@ -53,7 +53,7 @@ The root npm workspace manifest, lockfile, ignore rules and `.env.example` defin
 | Defect | Complaint at a segment with current status, assigned municipal officer and contractor. |
 | Report | Reporter, defect, observation, description, photo key, origin and request ID. A repeat submission returns the original receipt. |
 | Contractor | Registered firm, city and availability for assignments. |
-| Repair | One completion claim, officer, contractor, segment, submission time, notes and status. Rejected claims survive resubmission. |
+| Repair | One completion claim, officer, contractor, segment, submission time, notes, optional recorded expenditure (`expenditureInr` in INR), and status. Rejected claims survive resubmission. |
 | Inspection | Assigned inspector, defect, scheduled time, actual visit time and findings. |
 | Verification | One decision per reviewer and repair with role snapshot, notes and date. A partial unique index allows only one inspector decision per repair. |
 | Image | File key, uploader, byte count, MIME type, SHA-256, perceptual dHash, OpenCV quality metrics, analysis status/error, optional detector metadata, and human-reviewed reuse status (`NONE`, `PENDING_REVIEW`, `CONFIRMED_REUSE`, `DISMISSED`). A database constraint requires exactly one report or repair parent. |
@@ -101,8 +101,8 @@ The following routes are relative to `/api`. Express validates writes with Zod a
 | `POST /cases/:id/actions`, `POST /cases/:id/repairs` | Assign an officer or contractor, schedule or record a visit, verify a claim, or upload completion evidence. Check role, ownership and current state. |
 | `GET /notifications`, `POST /notifications/read` | List recent account updates and mark notifications read. |
 | `GET /admin/users`, `PATCH /admin/users/:id` | List accounts, change role or enable and disable access. Revoke affected sessions. |
-| `POST /admin/contractors`, `PATCH /admin/contractors/:id`, `GET /admin/analytics` | Manage firms and read city and contractor totals. |
-| `GET /dashboard`, `GET /health` | Serve public dataset totals and service health without credentials. |
+| `POST /admin/contractors`, `PATCH /admin/contractors/:id`, `GET /admin/analytics` | Manage firms and read filtered city, road health, inspection risk, recurrence, expenditure and contractor analytics. |
+| `GET /dashboard`, `GET /analytics/overview`, `GET /analytics/export.csv`, `GET /health` | Serve public dataset totals, explainable road health & risk breakdowns, CSV exports and service health without credentials (excluding staff-only contractor details when unauthenticated). |
 
 **Evidence.** Limit file size and decoded dimensions, verify file contents, strip metadata and generate storage names. Clean up orphaned files after failed writes. Serve evidence through access-checked routes. A saved report survives a vision timeout.
 

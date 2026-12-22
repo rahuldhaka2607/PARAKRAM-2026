@@ -29,6 +29,7 @@ export function FilterBar({
   onChange,
   onReset,
   cities = [],
+  roads = [],
   contractors,
   searchPlaceholder = 'Road, landmark or city',
   showStatus = true,
@@ -38,6 +39,7 @@ export function FilterBar({
   onChange: (next: SharedFilters) => void
   onReset: () => void
   cities?: string[]
+  roads?: { id: string; road: string; city: string }[]
   contractors?: { id: string; name: string; city: string }[]
   searchPlaceholder?: string
   showStatus?: boolean
@@ -113,6 +115,22 @@ export function FilterBar({
             </option>
           ))}
         </select>
+
+        {roads.length > 0 && (
+          <select
+            aria-label="Filter by road"
+            className="control"
+            value={filters.siteId ?? ''}
+            onChange={(e) => patch('siteId', e.target.value)}
+          >
+            <option value="">All roads</option>
+            {roads.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.road} ({r.city})
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           aria-label="Filter by damage category"

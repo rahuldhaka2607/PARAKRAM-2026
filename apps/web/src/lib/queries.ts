@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  analyticsOverviewSchema,
   dashboardSchema,
   sitesSchema,
   healthSchema,
@@ -31,6 +32,18 @@ export const useDashboard = (filters?: SharedFilters, userScope = 'guest') => {
     queryKey: ['dashboard', userScope, qs],
     refetchInterval: 60000,
     queryFn: async () => dashboardSchema.parse(await load(qs ? 'dashboard?' + qs : 'dashboard')),
+  })
+}
+
+export const useAnalyticsOverview = (filters?: SharedFilters, userScope = 'guest') => {
+  const qs = filterQueryString(filters)
+  return useQuery({
+    queryKey: ['analytics-overview', userScope, qs],
+    refetchInterval: 60000,
+    queryFn: async () =>
+      analyticsOverviewSchema.parse(
+        await load(qs ? 'analytics/overview?' + qs : 'analytics/overview'),
+      ),
   })
 }
 

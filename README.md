@@ -43,7 +43,7 @@ Public registration creates a citizen. An administrator can change other users' 
 
 ### Database and storage
 
-- Default startup generates the Prisma client, compiles contracts, starts private PostgreSQL 17 on loopback port 55432 and applies migrations. No system PostgreSQL installation is needed. Keep `.local/pg17`, `.local/db-password`, `.local/jwt-secret` and `.local/uploads` together. Keep them out of Git.
+- Default startup generates the Prisma client, compiles contracts, starts private PostgreSQL 17 on loopback port 55432 and applies migrations. Configure optional recurrence priority thresholds (`VERY_EARLY_DAYS`, `EARLY_DAYS`, `MODERATE_DAYS`) and Road Health Score factor weights (`HEALTH_WEIGHT_*` summing to `100`) in `.env`. No system PostgreSQL installation is needed. Keep `.local/pg17`, `.local/db-password`, `.local/jwt-secret` and `.local/uploads` together. Keep them out of Git.
 - For an existing development PostgreSQL instance, set `DATABASE_URL` to a dedicated database where the account can apply migrations. Use separate production infrastructure.
 - For Docker Compose, set `POSTGRES_PASSWORD` in the private root `.env` to a new random URL-safe value. Set `DATABASE_URL` to `postgresql://roadwatch:<same-value>@127.0.0.1:55433/roadwatch`, replacing the placeholder privately. Run `docker compose up -d --wait db`, then start the app as above. Stop the app before `docker compose stop db`. The named volume preserves data.
 - The web app on port 3000 proxies `/api` to Express on loopback port 4100. FastAPI listens on loopback port 8100 (`VISION_TIMEOUT_MS` defaults to `5000`). Vite binds all interfaces for development previews. Use a trusted network and localhost for browser geolocation. If a port is busy, change it in `.env`.
@@ -62,6 +62,7 @@ The development launcher, seed and administrator bootstrap refuse production mod
 | --- | --- |
 | [Health](http://localhost:3000/api/health) | Database, storage and vision availability and active dataset |
 | [Dashboard API](http://localhost:3000/api/dashboard) | Counts and recent reports from PostgreSQL |
+| [Analytics API](http://localhost:3000/api/analytics/overview) | Road health scores, inspection risk breakdown, trends, expenditures and CSV export (`/api/analytics/export.csv`) |
 | [Sites API](http://localhost:3000/api/sites) | Locations for the current dataset |
 | `npm run build` | Generate Prisma client, compile contracts and API, type-check and bundle the web app |
 | `npm test` | Isolated PostgreSQL integration, configuration, authorisation and FastAPI checks |

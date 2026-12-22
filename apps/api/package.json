@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test --test-concurrency=2 test/*.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.8.0",

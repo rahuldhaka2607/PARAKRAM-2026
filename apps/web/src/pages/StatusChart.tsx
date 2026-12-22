@@ -2,6 +2,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -9,10 +10,23 @@ import {
   YAxis,
 } from 'recharts'
 
+const tooltipStyle = {
+  background: 'var(--card)',
+  borderColor: 'var(--line)',
+  borderRadius: 10,
+  fontSize: 12,
+}
+
 export function RecurrenceTrendsChart({
   data,
 }: {
-  data: { period: string; label: string; reports: number; confirmedRecurrences: number; approvedRepairs: number }[]
+  data: {
+    period: string
+    label: string
+    reports: number
+    confirmedRecurrences: number
+    approvedRepairs: number
+  }[]
 }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -20,14 +34,7 @@ export function RecurrenceTrendsChart({
         <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
         <XAxis dataKey="label" fontSize={12} stroke="var(--muted)" />
         <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
-        <Tooltip
-          contentStyle={{
-            background: 'var(--card)',
-            borderColor: 'var(--line)',
-            borderRadius: 10,
-            fontSize: 12,
-          }}
-        />
+        <Tooltip contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         <Bar dataKey="reports" name="Reports" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} />
         <Bar
@@ -49,6 +56,182 @@ export function RecurrenceTrendsChart({
   )
 }
 
+export function MonthlyComplaintRepairChart({
+  data,
+}: {
+  data: {
+    period: string
+    label: string
+    complaints: number
+    repairsSubmitted: number
+    approvedRepairs: number
+    confirmedRecurrences: number
+  }[]
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -10 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+        <XAxis dataKey="label" fontSize={12} stroke="var(--muted)" />
+        <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
+        <Tooltip contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Bar
+          dataKey="complaints"
+          name="Complaints"
+          fill="#2563eb"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={26}
+        />
+        <Bar
+          dataKey="repairsSubmitted"
+          name="Repairs submitted"
+          fill="#7c3aed"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={26}
+        />
+        <Bar
+          dataKey="approvedRepairs"
+          name="Approved repairs"
+          fill="#16a34a"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={26}
+        />
+        <Bar
+          dataKey="confirmedRecurrences"
+          name="Confirmed recurrences"
+          fill="#dc2626"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={26}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function RepairCompletionChart({
+  data,
+}: {
+  data: { status: string; label: string; count: number; sharePct: number }[]
+}) {
+  const colors: Record<string, string> = {
+    APPROVED: '#16a34a',
+    SUBMITTED: '#d97706',
+    REJECTED: '#dc2626',
+  }
+  return (
+    <ResponsiveContainer width="100%" height={210}>
+      <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+        <XAxis dataKey="label" fontSize={12} stroke="var(--muted)" />
+        <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          formatter={(value, _name, item) => [
+            `${value} (${item?.payload?.sharePct ?? 0}%)`,
+            'Repairs',
+          ]}
+        />
+        <Bar dataKey="count" name="Repairs" radius={[5, 5, 0, 0]} maxBarSize={56}>
+          {data.map((entry) => (
+            <Cell key={entry.status} fill={colors[entry.status] ?? '#2563eb'} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function CategoryDistributionChart({
+  data,
+}: {
+  data: { category: string; count: number; openCount: number }[]
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+        <XAxis dataKey="category" fontSize={11} stroke="var(--muted)" />
+        <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
+        <Tooltip contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Bar dataKey="count" name="Total unique defects" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={36} />
+        <Bar dataKey="openCount" name="Unresolved defects" fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={36} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function HealthDistributionChart({
+  data,
+}: {
+  data: { band: string; range: string; count: number; sharePct: number }[]
+}) {
+  const bandColor: Record<string, string> = {
+    Good: '#16a34a',
+    Satisfactory: '#0d9488',
+    'Needs Attention': '#d97706',
+    Poor: '#ea580c',
+    Critical: '#dc2626',
+    'Insufficient data': '#64748b',
+  }
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+        <XAxis dataKey="band" fontSize={11} stroke="var(--muted)" />
+        <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          formatter={(value, _name, item) => [
+            `${value} road(s) (${item?.payload?.sharePct ?? 0}%)`,
+            `${item?.payload?.band} (${item?.payload?.range})`,
+          ]}
+        />
+        <Bar dataKey="count" name="Roads" radius={[4, 4, 0, 0]} maxBarSize={42}>
+          {data.map((entry) => (
+            <Cell key={entry.band} fill={bandColor[entry.band] ?? '#2563eb'} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function ExpenditureChart({
+  data,
+}: {
+  data: { city: string; expenditureInr: number; repairsWithCost: number }[]
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+        <XAxis dataKey="city" fontSize={12} stroke="var(--muted)" />
+        <YAxis
+          fontSize={11}
+          stroke="var(--muted)"
+          tickFormatter={(v) => '₹' + Number(v).toLocaleString('en-IN')}
+        />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          formatter={(value, _name, item) => [
+            `₹${Number(value).toLocaleString('en-IN')} (${item?.payload?.repairsWithCost ?? 0} repair(s))`,
+            'Recorded expenditure',
+          ]}
+        />
+        <Bar
+          dataKey="expenditureInr"
+          name="Recorded expenditure (₹)"
+          fill="#0d9488"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={44}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
 export default function StatusChart({ total, pending }: { total: number; pending: number }) {
   return (
     <ResponsiveContainer width="100%" height={180}>
@@ -61,7 +244,7 @@ export default function StatusChart({ total, pending }: { total: number; pending
       >
         <XAxis dataKey="status" fontSize={13} stroke="var(--muted)" />
         <YAxis allowDecimals={false} stroke="var(--muted)" />
-        <Tooltip contentStyle={{ background: 'var(--card)', borderColor: 'var(--line)' }} />
+        <Tooltip contentStyle={tooltipStyle} />
         <Bar dataKey="reports" fill="#2563eb" radius={[6, 6, 0, 0]} maxBarSize={68} />
       </BarChart>
     </ResponsiveContainer>
