@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Clock, ImageOff, ShieldAlert, Wrench } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, ImageOff, ShieldAlert, SplitSquareHorizontal, Wrench } from 'lucide-react'
 import { reviewOutcomes, type RecurrenceAlertItem, type ReviewOutcome } from '@roadwatch/contracts'
 import { api, useAction } from '@/lib/session'
 import { dateTime } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ErrorText, Field, Submit } from '@/components/Forms'
+import { PhotoCompare } from '@/components/PhotoCompare'
 
 function EvidencePreview({
   imageId,
@@ -49,11 +50,13 @@ function EvidencePreview({
 
 export function RecurrenceAlert({
   alert,
+  caseId,
   siteId,
   canInspect = false,
   duplicateOptions = [],
 }: {
   alert: RecurrenceAlertItem
+  caseId?: string
   siteId?: string
   canInspect?: boolean
   duplicateOptions?: { id: string; description: string; observedAt: string }[]
@@ -62,6 +65,7 @@ export function RecurrenceAlert({
   const [outcome, setOutcome] = useState<ReviewOutcome>('CONFIRM_RECURRENCE')
   const [notes, setNotes] = useState('')
   const [duplicateOfId, setDuplicateOfId] = useState('')
+  const [showCompare, setShowCompare] = useState(false)
   const review = useAction((body: object) =>
     api('/reports/' + alert.reportId + '/review', 'POST', body),
   )
@@ -151,6 +155,44 @@ export function RecurrenceAlert({
           label="Current damage evidence"
         />
       </div>
+
+      {caseId && alert.previousEvidenceImageId && alert.currentEvidenceImageId && (
+        <div className="grid gap-3">
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant={showCompare ? 'default' : 'outline'}
+              onClick={() => setShowCompare((v) => !v)}
+            >
+              <SplitSquareHorizontal size={14} />
+              {showCompare ? 'Hide repair comparison' : 'Compare repair vs recurrence'}
+            </Button>
+          </div>
+          {showCompare && (
+            <PhotoCompare
+              caseId={caseId}
+              initialBeforeId={alert.previousEvidenceImageId}
+              initialAfterId={alert.currentEvidenceImageId}
+              onClose={() => setShowCompare(false)}
+              photos={[
+                {
+                  id: alert.previousEvidenceImageId,
+                  label: `Previous repair (Cycle #${alert.cycleNumber})`,
+                  kind: 'REPAIR',
+                  capturedAt: alert.previousRepairDate,
+                },
+                {
+                  id: alert.currentEvidenceImageId,
+                  label: 'New recurrence evidence',
+                  kind: 'RECURRENCE',
+                  capturedAt: alert.newObservationDate,
+                },
+              ]}
+            />
+          )}
+        </div>
+      )}
 
       {confirmed ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm border-t border-line pt-3">

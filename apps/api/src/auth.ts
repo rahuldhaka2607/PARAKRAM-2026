@@ -47,6 +47,7 @@ export function visibleCases(user: User): Prisma.DefectWhereInput {
           { inspections: { some: { inspectorId: user.id } } },
           { repairs: { some: {} } },
           { reports: { some: { possibleRecurrence: true } } },
+          { reports: { some: { images: { some: { reuseFlagged: true } } } } },
         ],
       }
     case 'ADMINISTRATOR':

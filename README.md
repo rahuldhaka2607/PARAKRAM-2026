@@ -6,7 +6,7 @@
 
 ### Start locally
 
-Use a non-root account, Node.js 24.5 or newer, npm and Python 3.12 with venv and pip. Run these one-time setup steps from the repository root.
+Use a non-root account, Node.js 24.5 or newer, npm and Python 3.12 or newer (3.12–3.15 supported via prebuilt wheels in `services/vision/requirements.txt`) with venv and pip. Run these one-time setup steps from the repository root.
 
 ```sh
 npm ci
@@ -46,9 +46,9 @@ Public registration creates a citizen. An administrator can change other users' 
 - Default startup generates the Prisma client, compiles contracts, starts private PostgreSQL 17 on loopback port 55432 and applies migrations. No system PostgreSQL installation is needed. Keep `.local/pg17`, `.local/db-password`, `.local/jwt-secret` and `.local/uploads` together. Keep them out of Git.
 - For an existing development PostgreSQL instance, set `DATABASE_URL` to a dedicated database where the account can apply migrations. Use separate production infrastructure.
 - For Docker Compose, set `POSTGRES_PASSWORD` in the private root `.env` to a new random URL-safe value. Set `DATABASE_URL` to `postgresql://roadwatch:<same-value>@127.0.0.1:55433/roadwatch`, replacing the placeholder privately. Run `docker compose up -d --wait db`, then start the app as above. Stop the app before `docker compose stop db`. The named volume preserves data.
-- The web app on port 3000 proxies `/api` to Express on loopback port 4100. FastAPI listens on loopback port 8100. Vite binds all interfaces for development previews. Use a trusted network and localhost for browser geolocation. If a port is busy, change it in `.env`.
+- The web app on port 3000 proxies `/api` to Express on loopback port 4100. FastAPI listens on loopback port 8100 (`VISION_TIMEOUT_MS` defaults to `5000`). Vite binds all interfaces for development previews. Use a trusted network and localhost for browser geolocation. If a port is busy, change it in `.env`.
 - Uploaded JPG, PNG and WebP files are limited to 5 MB and 24 megapixels. The server decodes and re-encodes them as private JPEGs. Road names, landmarks, coordinates and event dates are public. Avoid identifying people or number plates.
-- The map fits stored sites. The list and coordinates remain usable without OpenStreetMap tiles. FastAPI currently provides health checks only. Reports work without image analysis.
+- The map fits stored sites. The list and coordinates remain usable without OpenStreetMap tiles. FastAPI runs genuine OpenCV image quality measurements, ORB feature-aligned before/after comparisons, SHA-256 and perceptual dHash reuse checks, and optional ONNX detection when verified weights are configured via `VISION_MODEL_PATH` (defaulting cleanly to `"Detection unavailable"` when omitted). Reports and repairs remain submittable and reviewable if Vision is offline or times out.
 
 ### Authentication and production boundary
 

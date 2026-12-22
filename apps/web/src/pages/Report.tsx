@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   categories,
   severities,
@@ -7,9 +7,21 @@ import {
   type NearbyResponse,
   type Severity,
   type Site,
+  type VisionPreviewResponse,
 } from '@roadwatch/contracts'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MapPin, LocateFixed, CheckCircle2, AlertTriangle, ThumbsUp, PlusCircle, Split } from 'lucide-react'
+import {
+  MapPin,
+  LocateFixed,
+  CheckCircle2,
+  AlertTriangle,
+  ThumbsUp,
+  PlusCircle,
+  Split,
+  RefreshCw,
+  ScanEye,
+  ShieldAlert,
+} from 'lucide-react'
 import { Heading, Failure, Loading, Empty } from '@/components/Common'
 import { Button } from '@/components/ui/button'
 import { Field, ErrorText, Submit } from '@/components/Forms'
@@ -45,6 +57,45 @@ export default function Report() {
   const [submissionMode, setSubmissionMode] = useState<'new' | 'additional' | 'distinct'>('new')
   const [targetDefectId, setTargetDefectId] = useState<string | undefined>()
   const [requestId] = useState(() => crypto.randomUUID())
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
+  const [categoryTouched, setCategoryTouched] = useState(false)
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setPhotoPreviewUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(selectedFile)
+    setPhotoPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [selectedFile])
+
+  const analyzePreview = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData()
+      form.append('photo', file)
+      const res = await api<VisionPreviewResponse>('/images/preview', 'POST', form)
+      return res
+    },
+    onSuccess: (res) => {
+      if (
+        res.predictedCategory &&
+        !categoryTouched &&
+        categories.includes(res.predictedCategory as (typeof categories)[number])
+      ) {
+        setCategory(res.predictedCategory)
+      }
+    },
+  })
+
+  function handlePhotoSelected(file: File | null) {
+    setSelectedFile(file)
+    analyzePreview.reset()
+    if (file) {
+      analyzePreview.mutate(file)
+    }
+  }
 
   const save = useAction((form: FormData) =>
     api<{ id: string; siteId: string; possibleRecurrence?: boolean }>('/reports', 'POST', form),
@@ -130,6 +181,8 @@ export default function Report() {
           latitude: +lat,
           longitude: +lon,
         }
+    const predicted = analyzePreview.data?.predictedCategory ?? undefined
+    const manualOverride = Boolean(predicted && category !== predicted)
     const form = new FormData()
     form.append(
       'details',
@@ -143,6 +196,7 @@ export default function Report() {
           : {}),
         ...(submissionMode !== 'new' ? { submissionMode } : {}),
         ...(submissionMode === 'additional' && targetDefectId ? { targetDefectId } : {}),
+        ...(predicted ? { predictedCategory: predicted, manualCategoryOverride: manualOverride } : {}),
         location,
       }),
     )
@@ -457,7 +511,10 @@ export default function Report() {
                 <select
                   name="category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => {
+                    setCategoryTouched(true)
+                    setCategory(e.target.value)
+                  }}
                 >
                   {categories.map((c) => (
                     <option key={c}>{c}</option>
@@ -489,8 +546,184 @@ export default function Report() {
               />
             </Field>
             <Field label="Photo of the damage" hint="One JPG, PNG or WebP up to 5 MB.">
-              <input required type="file" name="photo" accept="image/jpeg,image/png,image/webp" />
+              <input
+                required
+                type="file"
+                name="photo"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => handlePhotoSelected(e.currentTarget.files?.[0] ?? null)}
+              />
             </Field>
+
+            {selectedFile && (
+              <section
+                aria-label="Image quality and detection preview"
+                className="rounded-xl border border-line bg-surface p-4 grid gap-3 text-xs sm:text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold flex items-center gap-1.5">
+                    <ScanEye size={16} />
+                    Photo quality &amp; vision pre-check
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {analyzePreview.data?.qualityStatus && (
+                      <span
+                        className={
+                          'tag ' +
+                          (analyzePreview.data.qualityStatus === 'USABLE'
+                            ? '!bg-green-50 !text-green-800 dark:!bg-green-950/60 dark:!text-green-200'
+                            : '!bg-amber-100 !text-amber-900 dark:!bg-amber-900/60 dark:!text-amber-200')
+                        }
+                      >
+                        Quality: {analyzePreview.data.qualityStatus.toLowerCase()}
+                      </span>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={analyzePreview.isPending}
+                      onClick={() => selectedFile && analyzePreview.mutate(selectedFile)}
+                    >
+                      <RefreshCw size={13} className={analyzePreview.isPending ? 'animate-spin' : ''} />
+                      {analyzePreview.isPending ? 'Checking…' : 'Retry analysis'}
+                    </Button>
+                  </div>
+                </div>
+
+                {photoPreviewUrl && (
+                  <div className="relative w-full max-w-md overflow-hidden rounded-lg border border-line bg-black/85">
+                    <img
+                      src={photoPreviewUrl}
+                      alt="Selected road damage preview"
+                      className="w-full max-h-64 object-contain"
+                    />
+                    {analyzePreview.data && analyzePreview.data.detections.length > 0 && (
+                      <svg
+                        viewBox="0 0 100 100"
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full pointer-events-none"
+                      >
+                        {analyzePreview.data.detections.map((box, idx) => (
+                          <g key={idx}>
+                            <rect
+                              x={box.xNorm * 100}
+                              y={box.yNorm * 100}
+                              width={box.widthNorm * 100}
+                              height={box.heightNorm * 100}
+                              fill="none"
+                              stroke="#f97316"
+                              strokeWidth="0.9"
+                            />
+                            <text
+                              x={box.xNorm * 100 + 1}
+                              y={Math.max(4, box.yNorm * 100 + 4)}
+                              fill="#f97316"
+                              fontSize="3.8"
+                              fontWeight="bold"
+                            >
+                              {box.mappedCategory} ({Math.round(box.confidence * 100)}%)
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                    )}
+                  </div>
+                )}
+
+                {analyzePreview.isPending && (
+                  <p className="text-muted">Running OpenCV image quality and reuse checks…</p>
+                )}
+
+                {analyzePreview.isError && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50/75 dark:border-amber-800 dark:bg-amber-950/35 p-3 text-xs grid gap-1">
+                    <p className="font-medium flex items-center gap-1.5">
+                      <AlertTriangle size={14} />
+                      {analyzePreview.error instanceof Error
+                        ? analyzePreview.error.message
+                        : 'Could not run automatic photo check.'}
+                    </p>
+                    <p className="text-muted">
+                      You can still submit your complaint manually or click Retry analysis.
+                    </p>
+                  </div>
+                )}
+
+                {analyzePreview.data && (
+                  <div className="grid gap-2 text-xs">
+                    {analyzePreview.data.visionAvailable ? (
+                      <>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+                          <span>
+                            Resolution: {analyzePreview.data.width}×{analyzePreview.data.height}
+                          </span>
+                          {analyzePreview.data.blurScore != null && (
+                            <span>Blur variance: {analyzePreview.data.blurScore.toFixed(1)}</span>
+                          )}
+                          {analyzePreview.data.brightness != null && (
+                            <span>Brightness: {analyzePreview.data.brightness.toFixed(0)}/255</span>
+                          )}
+                          {analyzePreview.data.contrast != null && (
+                            <span>Contrast: {analyzePreview.data.contrast.toFixed(1)}</span>
+                          )}
+                        </div>
+                        {analyzePreview.data.recommendations.length > 0 && (
+                          <ul className="grid gap-1 list-disc list-inside text-ink">
+                            {analyzePreview.data.recommendations.map((rec, i) => (
+                              <li key={i}>{rec}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                        <AlertTriangle size={14} />
+                        {analyzePreview.data.recommendations[0] ??
+                          'Vision service unavailable. Manual reporting remains active.'}
+                      </p>
+                    )}
+
+                    <div className="rounded-md bg-card border border-line p-2.5 grid gap-1">
+                      <span className="font-medium">
+                        Damage detection status: {analyzePreview.data.detectionStatus}
+                      </span>
+                      {analyzePreview.data.detectorLoaded && analyzePreview.data.predictedCategory ? (
+                        <p className="text-muted">
+                          Model prediction ({analyzePreview.data.modelVersion ?? 'ONNX'}):{' '}
+                          <strong>{analyzePreview.data.predictedCategory}</strong> (
+                          {Math.round((analyzePreview.data.confidence ?? 0) * 100)}% confidence). You
+                          may change Damage type above if needed
+                          {analyzePreview.data.predictedCategory !== category
+                            ? ` (manual override: ${category}).`
+                            : '.'}
+                        </p>
+                      ) : (
+                        <p className="text-muted">
+                          {analyzePreview.data.detectionMessage ??
+                            'Detection unavailable. Select the road damage category manually above.'}
+                        </p>
+                      )}
+                    </div>
+
+                    {analyzePreview.data.reuseFlagged && (
+                      <div className="rounded-md border border-orange-300 dark:border-orange-800 bg-orange-50/75 dark:bg-orange-950/35 p-2.5 flex items-start gap-2">
+                        <ShieldAlert
+                          size={15}
+                          className="text-orange-700 dark:text-orange-300 shrink-0 mt-0.5"
+                        />
+                        <div className="grid gap-0.5">
+                          <span className="font-semibold">
+                            Potential matching photo already exists in records
+                          </span>
+                          <span className="text-muted">{analyzePreview.data.reuseReason}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
             <ErrorText error={save.error} />
             <div>
               <Submit busy={save.isPending}>Submit report</Submit>

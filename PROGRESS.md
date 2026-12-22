@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 4 implementation complete. Interactive Live Road Map (severity markers, clustering, GPS, draggable pin, 5 visualization modes, shared filters, full-screen, offline fallback) and database-driven Dashboard (KPIs, median durability + sample size, city distribution, recurrence trends, priority queue, clickable filtered links, and React Query invalidation) are verified. Awaiting user's Phase 5 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
+**Status** · Phase 5 implementation complete. Python FastAPI + OpenCV Vision service (`services/vision`), non-destructive PostgreSQL image analysis & reuse migration, Express resilient analysis/comparison/reuse-review integration, pre-submit quality & optional detection preview, interactive `PhotoCompare` (draggable slider, side-by-side, aligned visual diff overlay, zoom/pan, fullscreen), and human-reviewed image reuse workflows are verified. Awaiting user's Phase 6 instructions. See [local setup](README.md) for commands, [PROJECT_AUDIT.md](PROJECT_AUDIT.md), [HANDOFF.md](HANDOFF.md), and [the architecture](docs/ARCHITECTURE.md).
 
 ## Completed
 
@@ -50,10 +50,15 @@
 
 ## Pending
 
-### Phase 5 · Image evidence (Awaiting Phase 5 prompt)
+### Phase 5 · Image evidence
 
-- [ ] Connect genuine OpenCV measurements. Show analysis status and omit unavailable predictions.
-- [ ] Test a valid image, malformed image, absent detector and service timeout. Verify the saved report remains reviewable.
+- [x] Update `services/vision/requirements.txt` for binary wheels across Python 3.12–3.15 (`opencv-python-headless`, `numpy`, `python-multipart`) and verify `npm run setup` + `.venv` activation cleanly on Windows 11.
+- [x] Implement genuine OpenCV image quality measurements (`/analyze` -> resolution, Laplacian blur variance, brightness, contrast, over/underexposure, `usable`, `qualityStatus`, and human recommendations) plus perceptual 64-bit `dhash` and `sha256` hashing (`services/vision/app/analysis.py`).
+- [x] Implement optional CPU ONNX YOLO detector (`services/vision/app/detector.py`) gated strictly on verified `VISION_MODEL_PATH` + manifest (`source`, `licence`, `classes`, `version`, `inferenceRequirements`); default to `detector_loaded: false` / `"Detection unavailable"` when no verified weights exist, never fabricating predictions/confidence/boxes, while supporting citizen category overrides (`predictedCategory`, `manualCategoryOverride`).
+- [x] Implement ORB + BFMatcher + RANSAC homography photo alignment and visual change highlighting (`/compare` in `services/vision/app/comparison.py`) with honest limitation notices when viewpoints or lighting are incompatible (no claims of structural strength, depth, or fraud).
+- [x] Apply non-destructive PostgreSQL migration [20261222020000_phase5_image_analysis](apps/api/prisma/migrations/20261222020000_phase5_image_analysis/migration.sql) and integrate `apps/api/src/vision.ts` + `evidence.ts` + `cases.ts` + `app.ts` (`POST /api/images/preview`, `POST /api/images/:id/analyze`, `POST /api/images/:id/reuse-review`, `POST /api/cases/:id/compare`, dataset-isolated exact + perceptual reuse detection, and non-blocking `VISION_TIMEOUT_MS` / offline resilience).
+- [x] Build `PhotoCompare.tsx` (draggable slider, side-by-side, aligned visual change overlay, zoom/pan, full-screen), `ImageQualityBadge.tsx` (quality telemetry, retry analysis, staff reuse review), pre-submit quality/override preview in `Report.tsx`, case/recurrence integration in `Cases.tsx` and `RecurrenceAlert.tsx`, and live Vision capabilities on `Settings.tsx`.
+- [x] Test genuine, blurry, dark, overexposed, low-res, corrupted/invalid images, missing/corrupt model, Vision offline/timeout + retry analysis, exact & perceptual reuse + human review + dataset isolation, and compatible vs incompatible before/after comparison across Python, Node/PostgreSQL, and Playwright E2E suites.
 
 ### Phase 6 · Rehearsal (Awaiting Phase 6 prompt)
 
@@ -109,6 +114,10 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 4 | `npm run test -w @roadwatch/api` | Passed **8/8** tests (`20.1s`) across `auth.test.ts`, `foundation.test.ts`, `recurrence.test.ts`, and `dashboard-map.test.ts` on isolated `embedded-postgres` 17 instances (reconciled counts, 15-day median over 2 samples, empty filter behavior, unavailable health when history absent, and staff-only contractor filter privacy). |
 | Phase 4 | `npm run test:e2e` | Passed **12/12** Chromium tests (`1.3m`) across `auth.spec.ts`, `phase-one.spec.ts`, `phase-three.spec.ts`, and `phase-four.spec.ts` (clickable KPIs, city distribution, recurrence trends, cache invalidation across reload, 5 map visualization modes, clustering, draggable pin, denied GPS, tile failure fallback, full-screen, contractor filter scoping, and `360px`/`390px`/`1440px` layouts; Vision offline). |
 | Phase 4 | `npm run dev:demo` live endpoints | Verified live `GET /api/dashboard` and `GET /api/sites` returning reconciled counts, distribution, trends, priority queue, and road health scores on `http://localhost:3000/`. |
+| Phase 5 | Python environment & `npm run build` | `npm run setup` installed Python 3.15 binary wheels cleanly into `.venv` (`fastapi 0.116.2`, `opencv-python-headless 5.1.0.95`, `numpy 2.5.5`, `python-multipart 0.0.37`); `npm run build` passed across Prisma generation (`7.8.0`), `@roadwatch/contracts`, `@roadwatch/api`, and `@roadwatch/web`. |
+| Phase 5 | `npm test` (Node + Python) | Passed **9/9** Node/PostgreSQL integration tests (`auth`, `foundation`, `recurrence`, `dashboard-map`, `vision-integration`) AND **8/8** Python Vision unit tests (`test_health.py` + `test_analysis.py`, `0.685s`). |
+| Phase 5 | `npm run test:e2e` | Passed **13/13** Playwright Chromium tests (`1.7m`) with live FastAPI OpenCV running on port `8200` (including `phase-five.spec.ts` blurry/dark/usable preview, offline fallback + retry, reuse flag + inspector confirmation, and interactive slider/side-by-side/aligned diff/zoom/fullscreen at desktop and `390px` mobile). |
+| Phase 5 | Non-destructive migration & `npm run dev:demo` | Applied `20261222020000_phase5_image_analysis` to existing `.local/pg17` preserving all seeded records and verified live `/api/health` (`database: true`, `storage: true`, `vision: true`, `opencv: 5.1.0`, `detectorLoaded: false`). |
 
 ## Known issues and risks
 
@@ -117,7 +126,6 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 - Seed evidence uses labelled illustrations. Use locally supplied, non-identifying photos to demonstrate actual uploads.
 - The administrator recurrence page reports city volumes only. Confirmed recurrence and durability intervals need Phase 3 review rules.
 - Email uniqueness applies across a database. Use different test emails for live and demo registration when they share a development database.
-- No pretrained detector has been selected. The proposed baseline measures image quality only.
-- On this Windows 11 host (Python 3.15.1 only, no Python 3.12 or C++ compiler), `services/vision/requirements.txt` (`numpy==2.2.6`) fails to install, leaving `.venv` without FastAPI/OpenCV and keeping Vision offline during `dev:demo` and E2E runs.
+- No pretrained detector weights are bundled by default (`detector_loaded: false`); an optional verified ONNX model + JSON manifest can be attached via `VISION_MODEL_PATH` without changing code. Without configured weights, the UI honestly states `"Detection unavailable"` and keeps manual classification active.
 - On Windows, Playwright `SIGTERM` teardown leaves `.local/e2e-*` temp directories behind (`playwright.config.ts` now falls back to installed Chrome/Edge if Playwright's Chromium is not downloaded).
 - See [PROJECT_AUDIT.md](PROJECT_AUDIT.md) and [HANDOFF.md](HANDOFF.md) for full bug, dependency, and Windows compatibility details.

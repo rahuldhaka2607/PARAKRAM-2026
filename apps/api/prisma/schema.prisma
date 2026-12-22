@@ -68,6 +68,21 @@ enum Decision {
   REJECT
 }
 
+enum ImageAnalysisStatus {
+  PENDING
+  COMPLETED
+  UNAVAILABLE
+  TIMEOUT
+  FAILED
+}
+
+enum ReuseReviewStatus {
+  NONE
+  PENDING_REVIEW
+  CONFIRMED_REUSE
+  DISMISSED
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   dataset       Dataset
@@ -88,9 +103,10 @@ model User {
   repairs         Repair[]
   inspections     Inspection[]
   verifications   Verification[]
-  notifications   Notification[]
-  logs            ActivityLog[]
-  images          Image[]
+  notifications    Notification[]
+  logs             ActivityLog[]
+  images           Image[]
+  reviewedImages   Image[]        @relation("ImageReuseReviewer")
 
   @@unique([id, dataset])
   @@index([dataset, role, active])
@@ -194,8 +210,10 @@ model Report {
   gpsAccuracy        Float?
   direction          String?          @db.VarChar(80)
   status             ReportStatus     @default(PENDING)
-  possibleRecurrence Boolean          @default(false)
-  recurrenceStatus   RecurrenceStatus @default(NONE)
+  possibleRecurrence     Boolean          @default(false)
+  recurrenceStatus       RecurrenceStatus @default(NONE)
+  predictedCategory      String?          @db.VarChar(80)
+  manualCategoryOverride Boolean          @default(false)
   linkedRepairId     String?          @db.Uuid
   linkedRepair       Repair?          @relation("RepairRecurrence", fields: [linkedRepairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
   duplicateOfId      String?          @db.Uuid
@@ -300,22 +318,57 @@ model Verification {
 }
 
 model Image {
-  id         String   @id @default(uuid()) @db.Uuid
-  dataset    Dataset
-  uploaderId String   @db.Uuid
-  uploader   User     @relation(fields: [uploaderId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  reportId   String?  @db.Uuid
-  report     Report?  @relation(fields: [reportId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  repairId   String?  @db.Uuid
-  repair     Repair?  @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
-  storageKey String   @unique
-  mimeType   String
-  byteSize   Int
-  createdAt  DateTime @default(now()) @db.Timestamptz
+  id                   String              @id @default(uuid()) @db.Uuid
+  dataset              Dataset
+  uploaderId           String              @db.Uuid
+  uploader             User                @relation(fields: [uploaderId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reportId             String?             @db.Uuid
+  report               Report?             @relation(fields: [reportId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  repairId             String?             @db.Uuid
+  repair               Repair?             @relation(fields: [repairId, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  storageKey           String              @unique
+  mimeType             String
+  byteSize             Int
+  originalSha256       String?             @db.VarChar(64)
+  sha256               String?             @db.VarChar(64)
+  dhash                String?             @db.VarChar(16)
+  width                Int?
+  height               Int?
+  blurScore            Float?
+  brightness           Float?
+  contrast             Float?
+  overexposedRatio     Float?
+  underexposedRatio    Float?
+  usable               Boolean?
+  qualityStatus        String?             @db.VarChar(24)
+  recommendations      String[]            @default([])
+  analysisStatus       ImageAnalysisStatus @default(PENDING)
+  analysisError        String?
+  analyzedAt           DateTime?           @db.Timestamptz
+  detectorLoaded       Boolean?
+  detectionStatus      String?             @db.VarChar(32)
+  predictedCategory    String?             @db.VarChar(80)
+  confidence           Float?
+  detections           Json?
+  modelVersion         String?             @db.VarChar(120)
+  reuseFlagged         Boolean             @default(false)
+  reuseReason          String?
+  matchedImageId       String?             @db.Uuid
+  reuseSimilarityScore Int?
+  reuseReviewStatus    ReuseReviewStatus   @default(NONE)
+  reuseReviewedById    String?             @db.Uuid
+  reuseReviewedBy      User?               @relation("ImageReuseReviewer", fields: [reuseReviewedById, dataset], references: [id, dataset], onDelete: Restrict, onUpdate: Restrict)
+  reuseReviewedAt      DateTime?           @db.Timestamptz
+  reuseReviewNotes     String?
+  createdAt            DateTime            @default(now()) @db.Timestamptz
 
   @@index([reportId])
   @@index([repairId])
   @@index([uploaderId])
+  @@index([dataset, originalSha256])
+  @@index([dataset, sha256])
+  @@index([dataset, dhash])
+  @@index([dataset, reuseReviewStatus])
 }
 
 model Notification {

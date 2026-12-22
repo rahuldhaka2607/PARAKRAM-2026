@@ -6,6 +6,7 @@ export const configSchema = z
     DATASET: dataset.default('live'),
     API_PORT: z.coerce.number().int().min(1024).max(65535),
     VISION_PORT: z.coerce.number().int().min(1024).max(65535),
+    VISION_TIMEOUT_MS: z.coerce.number().int().min(200).max(30000).default(5000),
     UPLOAD_DIR: z.string().min(1),
     JWT_SECRET: z.string().trim().min(32),
     NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),

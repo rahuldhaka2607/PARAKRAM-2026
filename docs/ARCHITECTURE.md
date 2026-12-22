@@ -1,6 +1,6 @@
 # RoadWatch AI architecture and folder structure
 
-Phase 2 implements guest access, authenticated role workflows, private photo storage and PostgreSQL history. The [12-hour plan](IMPLEMENTATION_PLAN.md) also describes later work. Recurrence calculations, inspection prioritisation and automated image analysis are pending. See the [development checklist](../PROGRESS.md).
+Phase 5 implements guest access, authenticated role workflows, private photo storage, PostgreSQL repair memory/recurrence tracking, synchronized Leaflet map & dashboard analytics, and OpenCV image quality/comparison/reuse analysis. See the [development checklist](../PROGRESS.md).
 
 ## System boundaries
 
@@ -10,13 +10,13 @@ flowchart LR
   Web -->|"Leaflet tiles"| Tiles["OpenStreetMap"]
   API -->|"Prisma"| DB[("PostgreSQL")]
   API -->|"Validated evidence"| Files[("Local image files")]
-  API -->|"Health check"| Vision["FastAPI + OpenCV"]
+  API -->|"Quality, comparison, hashing"| Vision["FastAPI + OpenCV"]
 ```
 
 - **Web** uses React Router for shareable site URLs, TanStack Query for server data and Recharts for aggregates. After a mutation, refresh affected history, queue, map and dashboard queries. Include data scope and filters in query keys.
 - **Express** authenticates requests, checks roles, validates inputs, owns all writes and computes history and metrics. Use a same-origin development proxy for `/api`. Keep database access and secrets on the server.
 - **PostgreSQL** stores the evidence trail. Prisma migrations make setup repeatable. Store photo files outside the public web directory and reference them by opaque storage keys.
-- **FastAPI** exposes service readiness. A later phase will send validated image bytes from Express. It has no database access. Use an explicit timeout and keep the manual workflow usable independently.
+- **FastAPI** exposes `/health`, `/analyze` (OpenCV blur variance, brightness, contrast, exposure ratios, resolution usability, SHA-256 + 64-bit dHash, and optional `VISION_MODEL_PATH` ONNX detection), and `/compare` (ORB keypoint matching + RANSAC homography alignment with visual diff overlay). It has no database access. Express uses explicit timeouts (`VISION_TIMEOUT_MS`) and keeps manual reporting and review usable independently.
 
 ## Repository layout
 
@@ -56,7 +56,7 @@ The root npm workspace manifest, lockfile, ignore rules and `.env.example` defin
 | Repair | One completion claim, officer, contractor, segment, submission time, notes and status. Rejected claims survive resubmission. |
 | Inspection | Assigned inspector, defect, scheduled time, actual visit time and findings. |
 | Verification | One decision per reviewer and repair with role snapshot, notes and date. A partial unique index allows only one inspector decision per repair. |
-| Image | File key, uploader, byte count and MIME type. A database constraint requires exactly one report or repair parent. |
+| Image | File key, uploader, byte count, MIME type, SHA-256, perceptual dHash, OpenCV quality metrics, analysis status/error, optional detector metadata, and human-reviewed reuse status (`NONE`, `PENDING_REVIEW`, `CONFIRMED_REUSE`, `DISMISSED`). A database constraint requires exactly one report or repair parent. |
 | Notification | Recipient, optional complaint, message, creation and read time. |
 | ActivityLog | Actor, action, time and related complaint or target ID. |
 
@@ -106,6 +106,6 @@ The following routes are relative to `/api`. Express validates writes with Zod a
 
 **Evidence.** Limit file size and decoded dimensions, verify file contents, strip metadata and generate storage names. Clean up orphaned files after failed writes. Serve evidence through access-checked routes. A saved report survives a vision timeout.
 
-**Analysis.** Begin with actual image dimensions and a focus measure from OpenCV. Label them as image quality information. Without a validated detector, show “Detection unavailable” and omit predictions and confidence. If a model is added, record the version and only display outputs it actually returns. Keep review decisions human-controlled.
+**Analysis & reuse.** Measure actual image dimensions, Laplacian blur variance, brightness, contrast and over/underexposure from OpenCV (`POST /analyze`), and compute exact SHA-256 + perceptual dHash similarity within the active dataset (`POST /api/images/preview`, `POST /api/images/:id/analyze`, `POST /api/images/:id/reuse-review`). Flagged potential reuse requires human review before drawing conclusions. Without verified ONNX weights (`VISION_MODEL_PATH` + manifest), show “Detection unavailable” and omit predictions and confidence; if a model is configured, record the version, only display actual boxes/confidence it returns, and preserve citizen manual category overrides (`predictedCategory`, `manualCategoryOverride`). Before/after comparison (`POST /api/cases/:id/compare` -> `/compare`) aligns compatible photos geometrically and explains viewpoint/lighting limitations honestly without claiming depth, structural strength, or fraud.
 
 **Map reliability.** Keep OpenStreetMap attribution visible, respect tile usage limits and avoid bulk downloads. If tiles are unavailable, preserve site search, coordinates, history and reporting. Never require geolocation permission or a third-party geocoder to complete the demo.

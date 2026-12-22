@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronDown, ClipboardList, History, Camera, ImageOff, MapPinned } from 'lucide-react'
+import { ChevronDown, ClipboardList, History, Camera, ImageOff, MapPinned, SplitSquareHorizontal } from 'lucide-react'
 import {
   recurrenceLabels,
   reviewOutcomes,
@@ -11,6 +11,7 @@ import {
   workLabels,
   type CaseRecord,
   type CaseReportItem,
+  type ImageAnalysisSummary,
   type ReviewOutcome,
   type Severity,
   type SharedFilters,
@@ -26,6 +27,8 @@ import { Empty, Failure, Heading, Loading } from '@/components/Common'
 import { ErrorText, Field, Submit } from '@/components/Forms'
 import { FilterBar } from '@/components/FilterBar'
 import { RecurrenceAlert } from '@/components/RecurrenceAlert'
+import { ImageQualityBadge } from '@/components/ImageQualityBadge'
+import { PhotoCompare, type ComparablePhoto } from '@/components/PhotoCompare'
 
 export const useCases = (id?: string, filters?: SharedFilters) => {
   const qs = filterQueryString(filters)
@@ -179,10 +182,12 @@ function Evidence({
   images,
   alt,
   illustration,
+  canReviewReuse = false,
 }: {
-  images: { id: string }[]
+  images: ImageAnalysisSummary[]
   alt: string
   illustration: boolean
+  canReviewReuse?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   if (!images.length || failed)
@@ -192,29 +197,83 @@ function Evidence({
         Photo unavailable
       </span>
     )
+  const img = images[0]
   return (
-    <a
-      href={'/api/images/' + images[0].id}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="block shrink-0 text-xs text-link font-medium"
-    >
-      <img
-        alt={alt}
-        onError={() => setFailed(true)}
-        className="rounded-lg border border-line w-28 h-24 bg-white object-contain mb-1"
-        src={'/api/images/' + images[0].id}
-      />
-      {illustration ? 'Demo illustration' : 'Open photo ↗'}
-    </a>
+    <div className="shrink-0 max-w-xs">
+      <a
+        href={'/api/images/' + img.id}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block text-xs text-link font-medium w-fit"
+      >
+        <img
+          alt={alt}
+          onError={() => setFailed(true)}
+          className="rounded-lg border border-line w-32 h-24 bg-white object-cover mb-1"
+          src={'/api/images/' + img.id}
+        />
+        {illustration ? 'Demo illustration' : 'Open photo ↗'}
+      </a>
+      {!illustration && <ImageQualityBadge image={img} canReviewReuse={canReviewReuse} />}
+    </div>
   )
+}
+
+function buildComparablePhotos(item: CaseRecord): ComparablePhoto[] {
+  const map = new Map<string, ComparablePhoto>()
+  item.reports.forEach((r, idx) => {
+    r.images.forEach((img) => {
+      map.set(img.id, {
+        id: img.id,
+        label: r.possibleRecurrence
+          ? `Recurrence report (${r.id.slice(-6).toUpperCase()})`
+          : idx === 0
+            ? `Original evidence (${r.id.slice(-6).toUpperCase()})`
+            : `Additional evidence (${r.id.slice(-6).toUpperCase()})`,
+        kind: r.possibleRecurrence ? 'RECURRENCE' : idx === 0 ? 'ORIGINAL' : 'EVIDENCE',
+        capturedAt: r.observedAt,
+      })
+    })
+  })
+  item.repairs.forEach((rep, idx) => {
+    rep.images.forEach((img) => {
+      map.set(img.id, {
+        id: img.id,
+        label: `Repair #${idx + 1} (${rep.status.toLowerCase()})`,
+        kind: 'REPAIR',
+        capturedAt: rep.completedAt,
+      })
+    })
+  })
+  item.recurrenceAlerts.forEach((alert) => {
+    if (alert.previousEvidenceImageId && !map.has(alert.previousEvidenceImageId)) {
+      map.set(alert.previousEvidenceImageId, {
+        id: alert.previousEvidenceImageId,
+        label: `Prior repair cycle #${alert.cycleNumber}`,
+        kind: 'REPAIR',
+        capturedAt: alert.previousRepairDate,
+      })
+    }
+    if (alert.currentEvidenceImageId && !map.has(alert.currentEvidenceImageId)) {
+      map.set(alert.currentEvidenceImageId, {
+        id: alert.currentEvidenceImageId,
+        label: `Recurrence observation (${alert.reportId.slice(-6).toUpperCase()})`,
+        kind: 'RECURRENCE',
+        capturedAt: alert.newObservationDate,
+      })
+    }
+  })
+  return [...map.values()]
 }
 
 function Detail({ item, user, data }: { item: CaseRecord; user: User; data: WorkData }) {
   const { role } = user
   const officer = role === 'MUNICIPAL_OFFICER'
+  const canReviewReuse = ['INSPECTOR', 'MUNICIPAL_OFFICER', 'ADMINISTRATOR'].includes(role)
   const canChange = officer && ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'REWORK'].includes(item.status)
   const seeded = item.origin === 'seeded'
+  const [showCompare, setShowCompare] = useState(false)
+  const comparablePhotos = buildComparablePhotos(item)
   const duplicateOptions =
     item.siteReports ??
     data.cases
@@ -238,19 +297,41 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
             </p>
           )}
         </div>
-        <Link
-          to={'/road-history?site=' + item.site.id}
-          className="flex gap-1 items-center text-link font-medium"
-        >
-          <History size={16} />
-          Road history
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {comparablePhotos.length >= 2 && (
+            <Button
+              type="button"
+              size="sm"
+              variant={showCompare ? 'default' : 'outline'}
+              onClick={() => setShowCompare((v) => !v)}
+            >
+              <SplitSquareHorizontal size={15} />
+              {showCompare ? 'Hide photo comparison' : 'Compare photos'}
+            </Button>
+          )}
+          <Link
+            to={'/road-history?site=' + item.site.id}
+            className="flex gap-1 items-center text-link font-medium"
+          >
+            <History size={16} />
+            Road history
+          </Link>
+        </div>
       </div>
+
+      {showCompare && comparablePhotos.length >= 2 && (
+        <PhotoCompare
+          caseId={item.id}
+          photos={comparablePhotos}
+          onClose={() => setShowCompare(false)}
+        />
+      )}
 
       {item.recurrenceAlerts.map((alert) => (
         <RecurrenceAlert
           key={alert.reportId}
           alert={alert}
+          caseId={item.id}
           siteId={item.site.id}
           canInspect={role === 'INSPECTOR'}
           duplicateOptions={duplicateOptions}
@@ -263,7 +344,12 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
         )
         return (
           <div key={r.id} className="flex flex-wrap gap-4 border-t border-line pt-4 first:border-t-0 first:pt-0">
-            <Evidence images={r.images} alt="Reported road condition" illustration={seeded} />
+            <Evidence
+              images={r.images}
+              alt="Reported road condition"
+              illustration={seeded}
+              canReviewReuse={canReviewReuse}
+            />
             <div className="flex-1 min-w-44">
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <h4 className="font-semibold">Complaint · {r.id.slice(-8).toUpperCase()}</h4>
@@ -342,6 +428,7 @@ function Detail({ item, user, data }: { item: CaseRecord; user: User; data: Work
                 images={r.images}
                 alt="Repair completion evidence"
                 illustration={r.origin === 'seeded'}
+                canReviewReuse={canReviewReuse}
               />
               <div className="flex-1 min-w-44">
                 <h4 className="font-semibold">Repair · {r.status.toLowerCase()}</h4>

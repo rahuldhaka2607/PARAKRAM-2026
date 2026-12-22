@@ -73,7 +73,26 @@ export default function Settings() {
               </span>
             </div>
           ))}
-          <p className="text-muted mt-5 text-sm">Image detection is not enabled.</p>
+          <div className="mt-5 text-xs sm:text-sm text-muted grid gap-1.5 border-t border-line pt-4">
+            <p>
+              Image quality, visual alignment &amp; reuse hashing:{' '}
+              <strong className="text-ink">
+                {data?.visionDetails?.ready
+                  ? `Active (OpenCV ${data.visionDetails.opencv ?? 'enabled'})`
+                  : data?.vision
+                    ? 'Active'
+                    : 'Unavailable (manual reporting remains active)'}
+              </strong>
+            </p>
+            <p>
+              Automated road-damage detector:{' '}
+              <strong className="text-ink">
+                {data?.visionDetails?.detectorLoaded && data.visionDetails.model
+                  ? `${data.visionDetails.model.name} v${data.visionDetails.model.version} (${data.visionDetails.model.licence})`
+                  : 'Not configured (detection unavailable; manual selection active)'}
+              </strong>
+            </p>
+          </div>
         </section>
       </div>
     </>

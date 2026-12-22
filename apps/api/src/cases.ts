@@ -16,7 +16,7 @@ import type { PrismaClient, Prisma, Role } from './generated/client.js'
 import type { Config } from './config.js'
 import { visibleCases, type Protect } from './auth.js'
 import { Problem, ensure } from './http.js'
-import { receive, storePhoto } from './evidence.js'
+import { imageSelect, receive, serializeImageSummary, storePhoto } from './evidence.js'
 import { dateBounds, parseSharedFilters } from './analytics.js'
 import {
   analyzeSiteMemory,
@@ -40,7 +40,7 @@ const siteSelect = {
   longitude: true,
   origin: true,
 }
-const images = { select: { id: true } }
+const images = { select: imageSelect }
 const note = z.string().trim().min(3).max(1000)
 const nearbyQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
@@ -656,7 +656,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         ...(user.role === 'INSPECTOR' ? { siteReports: reportsBySite.get(c.site.id) ?? [] } : {}),
         reports: c.reports.map(({ _count, ...r }) => ({
           ...r,
+          images: r.images.map(serializeImageSummary),
           supportCount: _count.supports,
+        })),
+        repairs: c.repairs.map((rep) => ({
+          ...rep,
+          images: rep.images.map(serializeImageSummary),
         })),
       }))
 
@@ -714,6 +719,8 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         gpsAccuracy,
         submissionMode,
         targetDefectId,
+        predictedCategory,
+        manualCategoryOverride,
       } = reportSchema.parse(details)
       const where = { requestId, reporterId: user.id, dataset }
       const select = { id: true, defectId: true, siteId: true, possibleRecurrence: true }
@@ -722,7 +729,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         res.json(prior)
         return
       }
-      const receipt = await storePhoto(bytes, config, user.id, (photo) =>
+      const receipt = await storePhoto(bytes, config, db, user.id, (photo) =>
         db.$transaction(
           async (tx) => {
             const origin = 'submitted' as const
@@ -789,6 +796,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             const isAdditionalOnExisting = submissionMode === 'additional' && Boolean(targetDefectId)
             const possibleRecurrence = Boolean(applicable && !isAdditionalOnExisting)
 
+            const finalPredictedCategory = predictedCategory ?? photo.predictedCategory ?? null
             const report = await tx.report.create({
               data: {
                 ...where,
@@ -801,6 +809,11 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 origin,
                 observedAt: now,
                 photoKey: photo.storageKey,
+                predictedCategory: finalPredictedCategory,
+                manualCategoryOverride: Boolean(
+                  manualCategoryOverride ??
+                    (finalPredictedCategory ? finalPredictedCategory !== category : false),
+                ),
                 possibleRecurrence,
                 recurrenceStatus: possibleRecurrence ? 'PENDING_REVIEW' : 'NONE',
                 linkedRepairId: possibleRecurrence ? applicable!.repair.id : null,
@@ -1062,7 +1075,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       const id = z.uuid().parse(req.params.id)
       const { bytes, details } = await receive(req, res)
       const { notes } = z.strictObject({ notes: note }).parse(details)
-      const repair = await storePhoto(bytes, config, user.id, (photo) =>
+      const repair = await storePhoto(bytes, config, db, user.id, (photo) =>
         db.$transaction(
           async (tx) => {
             const item = await caseDetails(tx, id, user.id)

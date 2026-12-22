@@ -1,6 +1,6 @@
 # RoadWatch AI — Engineering Handoff
 
-**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit, Phase 3 & Phase 4)  
+**From:** GPT Codex (Phases 0–2) + Google Antigravity (Audit, Phase 3, Phase 4 & Phase 5)  
 **Date:** 22 December 2026 (IST)  
 **Repository:** `https://github.com/rahuldhaka2607/PARAKRAM-2026` (Branch `main`)
 
@@ -14,30 +14,35 @@
 
 ---
 
-## 2. Current Implementation Snapshot (Phases 0–4 Complete)
+## 2. Current Implementation Snapshot (Phases 0–5 Complete)
 
-- **Shared Contracts (`packages/contracts`):** Zod schemas & TypeScript contracts covering `Severity`, `SharedFilters` (`q`, `city`, `category`, `severity`, `status`, `recurrence`, `from`, `to`, `contractorId`, `siteId`), enriched `sitesSchema` and `dashboardSchema` (backwards-compatible optional Phase 4 fields), Phase 3 recurrence types, and auth/case actions.
-- **Database (`apps/api/prisma`):** PostgreSQL 17 with 4 non-destructive migrations (`20261101000000_foundation`, `20261102000000_accounts_and_work`, `20261222000000_phase3_repair_memory`, `20261222010000_phase4_severity`), 13 models, `Severity` and `RecurrenceStatus` enums, dataset-scoped composite foreign keys, and SQL `CHECK`/partial-unique constraints.
+- **Shared Contracts (`packages/contracts`):** Zod schemas & TypeScript contracts covering `Severity`, `SharedFilters`, enriched `sitesSchema` / `dashboardSchema` / `healthSchema` (`visionDetails`), Phase 3 recurrence types, and Phase 5 image analysis, detection, perceptual reuse review, and photo comparison contracts (`ImageAnalysisSummary`, `VisionPreviewResponse`, `PhotoComparisonResult`, `reuseReviewSchema`, `comparePhotosSchema`).
+- **Database (`apps/api/prisma`):** PostgreSQL 17 with 5 non-destructive migrations (`20261101000000_foundation`, `20261102000000_accounts_and_work`, `20261222000000_phase3_repair_memory`, `20261222010000_phase4_severity`, `20261222020000_phase5_image_analysis`), 13 models, dataset-scoped composite foreign keys, and persistent OpenCV quality metrics, detection metadata, SHA-256 + 64-bit dHash values, and human reuse review columns on `Image` plus `predictedCategory` / `manualCategoryOverride` on `Report`.
+- **Vision Service (`services/vision`):**
+  - `requirements.txt` updated to binary-wheel ranges compatible with Python 3.12–3.15 (`opencv-python-headless>=4.11,<6`, `numpy>=2.2.6,<3`, `python-multipart>=0.0.9`).
+  - `app/analysis.py`: OpenCV quality metrics (resolution, Laplacian blur variance, brightness, contrast, over/underexposure ratios, usability & recommendations), 64-bit perceptual dHash, and SHA-256.
+  - `app/detector.py`: Optional CPU ONNX YOLO detector (`cv2.dnn.readNetFromONNX`) gated on `VISION_MODEL_PATH` + verified metadata JSON manifest; defaults to `detector_loaded: false` without fabricating predictions or confidence.
+  - `app/comparison.py`: ORB + BFMatcher + RANSAC homography alignment returning visual surface difference overlay when viewpoint/lighting alignment succeeds, or explicit honest limitation messages without claiming structural strength, depth, or fraud.
 - **Backend (`apps/api/src`):**
-  - `analytics.ts`: Shared `loadFilteredWorkspace`, `buildSitesPayload`, `buildDashboardPayload`, deterministic road health scoring (null when no history exists), exact median durability + sample size calculation, IST monthly recurrence trends, city distribution, priority queue ordering, and staff-only contractor filtering.
-  - `recurrence.ts` & `cases.ts`: Repair-cycle recurrence engine, nearby matching (`/api/sites/nearby`), permanent road identity & timeline (`/api/sites/:id/history`), filtered cases (`/api/cases`), support endorsements, inspector triage, and severity updates.
+  - `vision.ts` & `evidence.ts`: Resilient Vision client with `VISION_TIMEOUT_MS`, non-blocking submission fallback (`UNAVAILABLE`/`TIMEOUT`), dataset-isolated exact & perceptual reuse flagging (`dhash` Hamming distance `<= 5`), `/api/images/preview`, `/api/images/:id/analyze` (retry), `/api/images/:id/reuse-review` (staff confirmation/dismissal), and `/api/cases/:id/compare`.
+  - `analytics.ts`, `recurrence.ts`, `cases.ts`, `app.ts`: Synchronized map/dashboard analytics, repair-cycle recurrence engine, case detail serialization, and live Vision health details.
 - **Frontend (`apps/web/src`):**
-  - `lib/filters.ts` & `components/FilterBar.tsx`: Shared URL-synchronized filters and responsive collapsible filter controls across `Dashboard.tsx`, `MapPage.tsx`, and `Cases.tsx`.
-  - `pages/MapPage.tsx`: Interactive severity markers, zoom-aware clustering, GPS current location + accuracy ring, draggable coordinate picker linked to `Report.tsx`, 5 data-driven visualization modes, dynamic legend, full-screen toggle, and OSM tile failure fallback with accessible site list.
-  - `pages/Dashboard.tsx` & `pages/StatusChart.tsx`: 7 clickable KPI cards connected to filtered views, priority inspection queue, city distribution, monthly recurrence trends, status bar chart, recent reports, and recent activity with scoped React Query cache keys and invalidation on writes.
-- **Vision Microservice (`services/vision`):** FastAPI + OpenCV `/health` readiness stub (`detector_loaded: false`). Ready for Phase 5 integration.
+  - `components/PhotoCompare.tsx`: Interactive before/after comparison supporting draggable slider, side-by-side view, aligned visual change overlay, zoom/pan, and full-screen modal.
+  - `components/ImageQualityBadge.tsx`: Quality telemetry card, retry-analysis button, reuse warning banner, and inline staff reuse review form.
+  - Updated `Report.tsx`, `Cases.tsx`, `RecurrenceAlert.tsx`, and `Settings.tsx` alongside existing Map, Dashboard, History, and Admin views.
 
 ---
 
 ## 3. Verified Commands & Windows 11 Environment Notes
 
+- **Setup:** `npm run setup` — installs `.venv` cleanly on Windows 11 (Python 3.15.1) with prebuilt binary wheels and generates/builds workspaces.
 - **Build:** `npm run build` — passes cleanly (Prisma client generation, `@roadwatch/contracts`, `@roadwatch/api`, `@roadwatch/web`).
-- **API Integration & Analytics Tests:** `npm run test -w @roadwatch/api` — **8/8** tests pass (`auth.test.ts`, `foundation.test.ts`, `recurrence.test.ts`, `dashboard-map.test.ts`) using isolated `embedded-postgres` 17 clusters.
-- **E2E Browser Tests:** `npm run test:e2e` — **12/12** pass (`auth.spec.ts`, `phase-one.spec.ts`, `phase-three.spec.ts`, `phase-four.spec.ts`) out of the box on Windows.
-- **Local Demo Stack:** `npm run dev:demo` starts embedded PostgreSQL (`55432`), Express API (`4100`), and Vite (`http://localhost:3000/`).
+- **Tests:** `npm test` — **9/9** `@roadwatch/api` Node/PostgreSQL integration tests pass (`auth`, `foundation`, `recurrence`, `dashboard-map`, `vision-integration`) AND **8/8** Python Vision tests (`test_health.py` + `test_analysis.py`) pass.
+- **E2E Browser Tests:** `npm run test:e2e` — **13/13** Playwright Chromium tests pass (`auth`, `phase-one`, `phase-three`, `phase-four`, `phase-five`) with live FastAPI OpenCV Vision active on port `8200`.
+- **Local Demo Stack:** `npm run dev:demo` starts embedded PostgreSQL (`55432`), FastAPI Vision (`8100`), Express API (`4100`), and Vite (`http://localhost:3000/`).
 
-### Remaining Environment Notes (Target for Phase 5)
-1. **Python 3.15 vs `services/vision/requirements.txt`:** Host has Python `3.15.1` without a C++ compiler, so `npm run setup` fails on `numpy==2.2.6` and `node scripts/vision-tests.mjs` fails (`No module named 'fastapi'`). Phase 5 (Image evidence) should resolve Python 3.12 / compatible Vision dependencies alongside genuine OpenCV measurements.
+### Remaining Environment Notes
+1. **No Default Pretrained Detector Weights Bundled:** By design, `detector_loaded` is `false` until a verified ONNX model and manifest are supplied via `VISION_MODEL_PATH`; all manual damage reporting, OpenCV quality checks, photo comparison, and reuse hashing remain active.
 2. **Playwright Leftover Temp Dirs:** On Windows, `npm run test:e2e` may leave `.local/e2e-*` temp folders after teardown; safe to remove without touching `.local/pg17`, `.local/uploads`, or `.local/*password*` / `jwt-secret`.
 
 ---
@@ -45,12 +50,12 @@
 ## 4. Non-Negotiable Architecture & Product Guardrails
 
 1. Preserve the existing React/Vite/Express/Prisma/PostgreSQL/FastAPI architecture and visual assets.
-2. Preserve `demo` vs `live` dataset isolation in all queries, foreign keys, analytics, and file routes.
-3. Never fabricate AI detections, confidence scores, heatmaps, or durability/health numbers without underlying database records.
+2. Preserve `demo` vs `live` dataset isolation in all queries, foreign keys, analytics, hashes, and file routes.
+3. Never fabricate AI detections, confidence scores, heatmaps, structural strength/depth/fraud claims, or durability/health numbers without underlying database records.
 4. Keep `Asia/Kolkata` (`IST`) formatting and zero secrets in code/logs/`VITE_*`.
 
 ---
 
 ## 5. Next Action
 
-Phase 4 is verified, documented, committed, and pushed to `main`. **Wait for the user's Phase 5 instructions** before starting Phase 5.
+Phase 5 is verified, documented, cleanly tested, and pushed to `main`. **Wait for the user's Phase 6 instructions** before starting Phase 6.

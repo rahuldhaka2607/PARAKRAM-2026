@@ -202,6 +202,29 @@ export const healthSchema = z.object({
   vision: z.boolean(),
   storage: z.boolean(),
   dataset,
+  visionDetails: z
+    .object({
+      ready: z.boolean(),
+      opencv: z.string().nullable(),
+      detectorLoaded: z.boolean(),
+      features: z.object({
+        quality: z.boolean(),
+        comparison: z.boolean(),
+        reuseHash: z.boolean(),
+      }),
+      model: z
+        .object({
+          name: z.string(),
+          source: z.string(),
+          licence: z.string(),
+          classes: z.array(z.string()),
+          version: z.string(),
+          inferenceRequirements: z.string(),
+          inputSize: z.number(),
+        })
+        .nullable(),
+    })
+    .optional(),
 })
 
 export const roles = z.enum(['CITIZEN', 'MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'])
@@ -280,6 +303,8 @@ export const reportSchema = z
     gpsAccuracy: z.number().min(0).max(5000).optional(),
     submissionMode: submissionModes.optional(),
     targetDefectId: z.uuid().optional(),
+    predictedCategory: z.string().trim().max(80).optional(),
+    manualCategoryOverride: z.boolean().optional(),
     location: z.union([
       locationSchema,
       z.strictObject({ siteId: z.uuid(), direction: z.string().trim().max(80).optional() }),
@@ -324,6 +349,123 @@ export const reportReviewSchema = z
 export const decisionSchema = z.strictObject({
   decision: z.enum(['APPROVE', 'REJECT']),
   notes: z.string().trim().min(3).max(1000),
+})
+export const imageAnalysisStatuses = z.enum([
+  'PENDING',
+  'COMPLETED',
+  'UNAVAILABLE',
+  'TIMEOUT',
+  'FAILED',
+])
+export type ImageAnalysisStatus = z.infer<typeof imageAnalysisStatuses>
+export const reuseReviewStatuses = z.enum([
+  'NONE',
+  'PENDING_REVIEW',
+  'CONFIRMED_REUSE',
+  'DISMISSED',
+])
+export type ReuseReviewStatus = z.infer<typeof reuseReviewStatuses>
+export const detectionBoxSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+  xNorm: z.number(),
+  yNorm: z.number(),
+  widthNorm: z.number(),
+  heightNorm: z.number(),
+  label: z.string(),
+  mappedCategory: z.string(),
+  confidence: z.number(),
+})
+export type DetectionBox = z.infer<typeof detectionBoxSchema>
+export type ImageAnalysisSummary = {
+  id: string
+  width: number | null
+  height: number | null
+  blurScore: number | null
+  brightness: number | null
+  contrast: number | null
+  overexposedRatio: number | null
+  underexposedRatio: number | null
+  usable: boolean | null
+  qualityStatus: string | null
+  recommendations: string[]
+  analysisStatus: ImageAnalysisStatus
+  analysisError: string | null
+  analyzedAt: string | null
+  detectorLoaded: boolean | null
+  detectionStatus: string | null
+  predictedCategory: string | null
+  confidence: number | null
+  detections: DetectionBox[] | null
+  modelVersion: string | null
+  reuseFlagged: boolean
+  reuseReason: string | null
+  matchedImageId: string | null
+  reuseSimilarityScore: number | null
+  reuseReviewStatus: ReuseReviewStatus
+  reuseReviewedBy: { id: string; name: string } | null
+  reuseReviewedAt: string | null
+  reuseReviewNotes: string | null
+}
+export type VisionPreviewResponse = {
+  visionAvailable: boolean
+  analysisStatus: ImageAnalysisStatus
+  analysisError: string | null
+  width: number
+  height: number
+  blurScore: number | null
+  brightness: number | null
+  contrast: number | null
+  overexposedRatio: number | null
+  underexposedRatio: number | null
+  usable: boolean | null
+  qualityStatus: string | null
+  recommendations: string[]
+  detectorLoaded: boolean
+  detectionStatus: string
+  detectionMessage: string | null
+  predictedCategory: string | null
+  confidence: number | null
+  detections: DetectionBox[]
+  modelVersion: string | null
+  modelInfo: {
+    name: string
+    source: string
+    licence: string
+    classes: string[]
+    version: string
+    inferenceRequirements: string
+    inputSize: number
+  } | null
+  reuseFlagged: boolean
+  reuseReason: string | null
+  matchedImageId: string | null
+  reuseSimilarityScore: number | null
+}
+export type PhotoComparisonResult = {
+  aligned: boolean
+  alignmentStatus: string
+  compatibilityNote: string
+  disclaimer: string
+  changedAreaPercent: number | null
+  diffOverlayDataUrl: string | null
+  metrics: {
+    goodMatches: number
+    inliers: number
+    inlierRatio: number
+    brightnessDelta: number
+    overlapPercent: number
+  }
+}
+export const reuseReviewSchema = z.strictObject({
+  status: z.enum(['CONFIRMED_REUSE', 'DISMISSED']),
+  notes: z.string().trim().min(3).max(500),
+})
+export const comparePhotosSchema = z.strictObject({
+  beforeImageId: z.uuid(),
+  afterImageId: z.uuid(),
 })
 export const contractorSchema = z.strictObject({ name: nameSchema, city: nameSchema })
 export const workLabels = {
@@ -388,8 +530,10 @@ export type CaseReportItem = {
   duplicateOfId: string | null
   reviewedAt: string | null
   reviewNotes: string | null
+  predictedCategory?: string | null
+  manualCategoryOverride?: boolean
   supportCount: number
-  images: { id: string }[]
+  images: ImageAnalysisSummary[]
 }
 export type CaseRecord = {
   id: string
@@ -413,7 +557,7 @@ export type CaseRecord = {
     notes: string
     status: 'APPROVED' | 'REJECTED' | 'SUBMITTED'
     contractor: Contractor | null
-    images: { id: string }[]
+    images: ImageAnalysisSummary[]
     verifications: {
       role: Role
       decision: 'APPROVE' | 'REJECT'

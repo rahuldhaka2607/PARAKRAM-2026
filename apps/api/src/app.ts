@@ -3,6 +3,7 @@ import { installAuth } from './auth.js'
 import { installCases } from './cases.js'
 import { installAdmin } from './admin.js'
 import { installEvidence } from './evidence.js'
+import { callVisionHealth } from './vision.js'
 import { errors, writeGuard } from './http.js'
 import { access, constants } from 'node:fs/promises'
 import { dashboardSchema, sitesSchema, healthSchema, type User } from '@roadwatch/contracts'
@@ -26,21 +27,27 @@ export function createApp(db: PrismaClient, config: Config) {
     return Boolean(user && ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role))
   }
   app.get('/api/health', async (_req, res) => {
-    const [database, vision, storage] = await Promise.all([
+    const [database, visionDetails, storage] = await Promise.all([
       db.roadSegment
         .count({ where })
         .then(() => true)
         .catch(() => false),
-      fetch(`http://127.0.0.1:${config.VISION_PORT}/health`, { signal: AbortSignal.timeout(1500) })
-        .then(async (r) => r.ok && (await r.json()).ready === true)
-        .catch(() => false),
+      callVisionHealth(config),
       access(config.UPLOAD_DIR, constants.W_OK)
         .then(() => true)
         .catch(() => false),
     ])
     res
       .status(database && storage ? 200 : 503)
-      .json(healthSchema.parse({ database, vision, storage, dataset }))
+      .json(
+        healthSchema.parse({
+          database,
+          vision: visionDetails.ready,
+          storage,
+          dataset,
+          visionDetails,
+        }),
+      )
   })
   app.get('/api/dashboard', async (req, res) => {
     const filters = parseSharedFilters(req.query)
