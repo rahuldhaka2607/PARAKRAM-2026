@@ -1,0 +1,4 @@
+build/
+src/main/res/drawable-nodpi/icon.png
+*.jks
+*.keystore
