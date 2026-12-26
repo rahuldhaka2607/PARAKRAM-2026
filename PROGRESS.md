@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 12 deployment preparation verified locally against the [Phase 11.2 release](FINAL_RELEASE_REPORT.md). [Render and Neon setup](DEPLOYMENT.md) is ready for provider authorization. No hosted resources, live migrations or public URL have been verified.
+**Status** · Phase 12 passed local deployment checks against the [Phase 11.2 release](FINAL_RELEASE_REPORT.md). Neon Free project access and staging database isolation are configured. [Render deployment](DEPLOYMENT.md), hosted migrations and public verification remain pending.
 
 ## Completed
 
@@ -124,7 +124,8 @@
 
 ### Phase 12 · Provider authorization and publication
 
-- [x] Verified both provider APIs, the existing Neon Free project in Singapore and the isolated staging database. Tested restricted runtime role provisioning and continued operation after removal of migration credentials with the local TLS integration check.
+- [x] Verified the existing Neon Free project in Singapore and the separate staging database through the Neon API. Tested restricted runtime role provisioning and continued operation after removal of migration credentials with the local TLS integration check.
+- [ ] Verify Render workspace access and service write permissions with the active credential. The earlier read check succeeded, but service creation lacked permission. The subsequent authorization check returned HTTP 401.
 - [ ] Deploy the protected free service and verify the provider endpoint.
 - [ ] After staging passes, configure a separate live database, apply migrations, verify the private production instance, publish and record the real website and health URLs.
 

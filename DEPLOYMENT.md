@@ -1,6 +1,6 @@
 # RoadWatch AI · Phase 12 hosting guide
 
-**Deployment status** · The Phase 12 configuration has been tested locally behind TLS. A public address, provider migration and online checks still require access to the hosting accounts. Use the actual HTTPS URL returned by the provider. The service name alone cannot establish that URL.
+**Deployment status** · The Phase 12 configuration passed local TLS tests. The existing Neon Free project and its staging database have been verified through the management API. Hosted migrations, private media persistence and the public URL still need verification. Use the HTTPS URL returned by Render.
 
 ## Render Free and Neon Free
 
@@ -11,7 +11,7 @@ The hosted profile selects `MEDIA_STORE=postgres`. The ninth, additive migration
 ### Prepare staging
 
 1. Confirm that both accounts offer free resources. Do not continue if the selected plan or a required add-on has a charge. Choose a compatible region for the two services. Free capacity may sleep, throttle or run out of quota. Set spending controls where available. Monitor database bytes, compute, bandwidth and build minutes.
-2. In Neon, create a dedicated PostgreSQL 17 project for staging. Keep production in a separate empty database or project. Do not fork a database containing synthetic records into production. Never run the demo launcher or seeds on a hosted database.
+2. Reuse the existing **RoadWatch** Neon Free project in Singapore (PostgreSQL 18). Select `roadwatch_staging` for synthetic checks. The staging and live databases share the project's capacity. Use a separate, verified empty database for initial production setup. If a candidate database contains unrelated data, leave it untouched. Never copy staging into production or run the demo launcher or seeds on a hosted database.
 3. Use a direct owner connection for migrations and a separate ordinary login role for the application. Use secure provider controls or a trusted SQL client with a private password prompt. Do not share connection strings, API tokens or screenshots of secrets. In an empty dedicated database, as the migration owner, the following grants let a previously created ordinary login named `roadwatch_app` access the application tables.
 
 ```sql
