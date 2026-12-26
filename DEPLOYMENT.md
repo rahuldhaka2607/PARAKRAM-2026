@@ -30,6 +30,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO roadwatch
 
 The API deployment can set `PROVISION_RUNTIME_ROLE=yes` **only during gated setup**. It supplies a direct owner URL and a separate runtime URL for the same host and database. The latter must have a new random login named `rw_stage_` or `rw_live_` plus 16 random lowercase hex digits and a 64-character random hex password. The [provisioning script](scripts/provision-runtime.mjs) creates the ordinary role, grants data access to owner-created application tables and verifies that the role cannot create tables or write the migration ledger. Use dedicated databases only. Remove the provisioning flag and owner URL before public traffic. New migrations that add tables need corresponding grants.
 
+### Optional deployment checks
+
+Set `VERIFY_DEPLOYMENT` only for the matching release. [The check](scripts/verify-deploy.mjs) uses the built app on a temporary loopback port before opening the service. It never sends credentials to a third party. Keep normal external HTTPS checks in place.
+
+- `staging` requires the staging gate, a staging login and the database named `roadwatch_staging`. It creates synthetic records on the first empty run. Restart with the same staging key to verify private media, history, PDFs and analytics without creating the records again.
+- `empty` requires the staging gate and a live login on a separate database. Use it only for the initial production setup to verify that there are no users, reports or road segments.
+- `public` requires public release mode and a live login. It checks access to the homepage, core routes, dashboard, database and storage without submitting data.
+
 ### Publish, maintain and restart
 
 - **Cutover** · Keep the gate closed. Point the service at the fresh production database with matching migration credentials, apply migrations, remove owner access as above, rotate the session key and set a new staging key. Verify the first administrator privately as described below. Confirm the live database contains no test complaints or demo users. Only after these checks, set `RELEASE_MODE=public` in **Render → service → Environment** and choose **Save and deploy**. Remove the staging key. Confirm the real homepage and `/api/health` from a signed-out browser. Run write tests on isolated staging or with authorized real records. Never fabricate public complaints.

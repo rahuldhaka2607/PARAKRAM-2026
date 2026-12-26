@@ -89,6 +89,12 @@ async function start() {
     res.set('Cache-Control', 'no-store').sendFile(resolve(dist, 'index.html'))
   })
 
+  if (env.VERIFY_DEPLOYMENT) {
+    if (staging !== (env.VERIFY_DEPLOYMENT !== 'public')) throw Error()
+    const { verifyDeploy } = await import('./verify-deploy.mjs')
+    await verifyDeploy(app, db, config, env.VERIFY_DEPLOYMENT, staging ? env.STAGING_KEY : null)
+  }
+
   const server = app.listen(config.API_PORT, '0.0.0.0', () => console.log('RoadWatch ready'))
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => server.close(() => void db.$disconnect()))
