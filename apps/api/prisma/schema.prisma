@@ -348,6 +348,7 @@ model Verification {
 }
 
 model RepairDocument {
+  content RepairDocumentContent?
   id         String   @id @default(uuid()) @db.Uuid
   dataset    Dataset
   repairId   String   @db.Uuid
@@ -366,6 +367,7 @@ model RepairDocument {
 }
 
 model Image {
+  content ImageContent?
   id                   String              @id @default(uuid()) @db.Uuid
   dataset              Dataset
   uploaderId           String              @db.Uuid
@@ -452,4 +454,16 @@ model ActivityLog {
   @@index([dataset, createdAt])
   @@index([actorId, createdAt])
   @@index([defectId])
+}
+
+model ImageContent {
+  storageKey String @id
+  owner      Image @relation(fields: [storageKey], references: [storageKey], onDelete: Cascade)
+  bytes      Bytes
+}
+
+model RepairDocumentContent {
+  storageKey String @id
+  owner      RepairDocument @relation(fields: [storageKey], references: [storageKey], onDelete: Cascade)
+  bytes      Bytes
 }

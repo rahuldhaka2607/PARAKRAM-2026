@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { prepareMedia, readMedia } from './media.js'
 import type { Express } from 'express'
 import multer from 'multer'
 import sharp from 'sharp'
@@ -187,11 +186,8 @@ export function installAccountability(
         }
       }
 
-      const docDir = join(config.UPLOAD_DIR, dataset, 'docs')
       const storageKey = randomUUID() + ext
-      await mkdir(docDir, { recursive: true, mode: 0o700 })
-      const filePath = join(docDir, storageKey)
-      await writeFile(filePath, outBytes, { flag: 'wx', mode: 0o600 })
+      const media = await prepareMedia(config, 'document', storageKey, outBytes)
 
       try {
         const created = await db.$transaction(async (tx) => {
@@ -205,6 +201,7 @@ export function installAccountability(
               mimeType,
               byteSize: outBytes.length,
               storageKey,
+              content: media.content,
             },
             select: {
               id: true,
@@ -232,7 +229,7 @@ export function installAccountability(
           createdAt: created.createdAt.toISOString(),
         })
       } catch (err) {
-        await unlink(filePath).catch(() => {})
+        await media.rollback()
         throw err
       }
     }),
@@ -263,13 +260,11 @@ export function installAccountability(
         'Document not found.',
       )
       ensure(/^[0-9a-f-]+\.(pdf|jpg)$/.test(doc.storageKey), 404, 'Document unavailable.')
-      const bytes = await readFile(join(config.UPLOAD_DIR, dataset, 'docs', doc.storageKey)).catch(
-        () => null,
-      )
+      const bytes = await readMedia(db, config, 'document', doc.storageKey)
       ensure(bytes, 404, 'Document unavailable.')
       res
         .type(doc.mimeType)
-        .setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`)
+        .setHeader('Content-Disposition', `attachment; filename="${doc.fileName}"`)
         .send(bytes)
     }),
   )

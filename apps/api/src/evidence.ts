@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile, unlink, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { prepareMedia, readMedia } from './media.js'
 import { type Request, type Response, type Express } from 'express'
 import multer from 'multer'
 import sharp from 'sharp'
@@ -141,6 +140,7 @@ export function serializeImageSummary(
 }
 
 export type StoredPhotoInput = {
+  content?: { create: { bytes: Uint8Array<ArrayBuffer> } }
   uploaderId: string
   storageKey: string
   mimeType: string
@@ -204,10 +204,7 @@ export async function storePhoto<T>(
   const storageKey = randomUUID() + '.jpg'
   const { vision, reuse } = await inspectNormalizedPhoto(db, config, normalized, storageKey)
 
-  const dir = join(config.UPLOAD_DIR, config.DATASET)
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  const path = join(dir, storageKey)
-  await writeFile(path, normalized.output, { flag: 'wx', mode: 0o600 })
+  const media = await prepareMedia(config, 'photo', storageKey, normalized.output)
 
   const now = new Date()
   const photoInput: StoredPhotoInput = vision.ok
@@ -273,9 +270,9 @@ export async function storePhoto<T>(
       }
 
   try {
-    return await save(photoInput)
+    return await save({ ...photoInput, content: media.content })
   } catch (err) {
-    await unlink(path).catch(() => {})
+    await media.rollback()
     throw err
   }
 }
@@ -373,9 +370,7 @@ export function installEvidence(app: Express, db: PrismaClient, config: Config, 
         'Photo not found.',
       )
       ensure(/^[0-9a-f-]+\.jpg$/.test(found.storageKey), 404, 'Photo unavailable.')
-      const photo = await readFile(join(config.UPLOAD_DIR, config.DATASET, found.storageKey)).catch(
-        () => null,
-      )
+      const photo = await readMedia(db, config, 'photo', found.storageKey)
       ensure(photo, 404, 'Photo unavailable.')
       res.type('image/jpeg').send(photo)
     }),
@@ -408,10 +403,8 @@ export function installEvidence(app: Express, db: PrismaClient, config: Config, 
         'Photo not found.',
       )
       ensure(/^[0-9a-f-]+\.jpg$/.test(found.storageKey), 404, 'Photo unavailable.')
-      const bytes = await readFile(join(config.UPLOAD_DIR, config.DATASET, found.storageKey)).catch(
-        () => null,
-      )
-      ensure(bytes, 404, 'Photo file is unavailable on disk.')
+      const bytes = await readMedia(db, config, 'photo', found.storageKey)
+      ensure(bytes, 404, 'Photo file is unavailable.')
 
       const vision = await callVisionAnalyze(bytes, found.storageKey, config)
       const storedSha = found.sha256 ?? sha256Hex(bytes)
@@ -561,10 +554,10 @@ export function installEvidence(app: Express, db: PrismaClient, config: Config, 
       }
 
       const [beforeBuf, afterBuf] = await Promise.all([
-        readFile(join(config.UPLOAD_DIR, config.DATASET, beforeImg.storageKey)).catch(() => null),
-        readFile(join(config.UPLOAD_DIR, config.DATASET, afterImg.storageKey)).catch(() => null),
+        readMedia(db, config, 'photo', beforeImg.storageKey),
+        readMedia(db, config, 'photo', afterImg.storageKey),
       ])
-      ensure(beforeBuf && afterBuf, 404, 'Photograph files are unavailable on disk.')
+      ensure(beforeBuf && afterBuf, 404, 'Photograph files are unavailable.')
 
       try {
         const comparison = await callVisionCompare(beforeBuf, afterBuf, config)

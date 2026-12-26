@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: roadwatch-ai
+    runtime: node
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node scripts/render.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: NODE_ENV
+        value: production
+      - key: DATASET
+        value: live
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: RELEASE_MODE
+        value: staging
+      - key: STAGING_KEY
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false

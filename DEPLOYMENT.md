@@ -1,18 +1,50 @@
 # RoadWatch AI · Phase 12 hosting guide
 
-Phase 11.2 prepared the existing application for hosting. No infrastructure has been provisioned. Start with a private staging origin and an empty staging database. Use isolated synthetic records for the acceptance checks. Keep the guided demo in local development.
+**Deployment status** · The Phase 12 configuration has been tested locally behind TLS. A public address, provider migration and online checks still require access to the hosting accounts. Use the actual HTTPS URL returned by the provider. The service name alone cannot establish that URL.
 
-## Hosting layout
+## Render Free and Neon Free
+
+The [Render blueprint](render.yaml) defines one Node web service on the free plan. [The hosted entry point](scripts/render.mjs) serves the Vite build and Express API from the same origin. The Render edge terminates HTTPS. Express listens on the assigned `PORT`. It uses `APP_ORIGIN` when set, otherwise `RENDER_EXTERNAL_URL`. Keep `NODE_ENV=production`, `DATASET=live` and the generated `JWT_SECRET`. A missing or invalid release mode blocks startup. Automatic deployments are off.
+
+The hosted profile selects `MEDIA_STORE=postgres`. The ninth, additive migration creates private `ImageContent` and `RepairDocumentContent` tables. Prisma saves the bytes and metadata together. File reads require the existing case permissions. The app stores no evidence on the ephemeral web disk. The database backup must include both new tables. **Use a fresh hosted database** or separately migrate and verify all legacy filesystem payloads before changing storage modes. The migration leaves existing files untouched.
+
+### Prepare staging
+
+1. Confirm that both accounts offer free resources. Do not continue if the selected plan or a required add-on has a charge. Choose a compatible region for the two services. Free capacity may sleep, throttle or run out of quota. Set spending controls where available. Monitor database bytes, compute, bandwidth and build minutes.
+2. In Neon, create a dedicated PostgreSQL 17 project for staging. Keep production in a separate empty database or project. Do not fork a database containing synthetic records into production. Never run the demo launcher or seeds on a hosted database.
+3. Use a direct owner connection for migrations and a separate ordinary login role for the application. Use secure provider controls or a trusted SQL client with a private password prompt. Do not share connection strings, API tokens or screenshots of secrets. In an empty dedicated database, as the migration owner, the following grants let a previously created ordinary login named `roadwatch_app` access the application tables.
+
+```sql
+GRANT USAGE ON SCHEMA public TO roadwatch_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO roadwatch_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO roadwatch_app;
+```
+
+4. In Render, choose **New → Blueprint**, authorize only the RoadWatch repository, select `main` and review [render.yaml](render.yaml). Confirm one free web service. Supply `DATABASE_URL` with the ordinary role and `MIGRATION_DATABASE_URL` with the direct migration owner URL for the **same** database. Keep both in Render's protected environment. Remote connections use certificate verification. Use provider API keys only for provisioning, never as web service variables. The build needs dev dependencies for Prisma's WebAssembly runner.
+5. Leave `RELEASE_MODE=staging`. Check that the build passes, migrations finish and Render health is green. The first deployment on an empty database should apply nine migrations. Repeating against the same database applies zero. After migration, revoke privileges on `public."_prisma_migrations"` from `roadwatch_app`. Remove `MIGRATION_DATABASE_URL` and redeploy. Restore it only for deliberate schema upgrades after backup. Review any remaining table permissions. Do not give the app role ownership or DDL privileges.
+6. Open the assigned HTTPS URL. Staging requires HTTP Basic username `review` and the generated `STAGING_KEY` in addition to normal application login. Only `GET /api/health` bypasses this staging gate. Verify 401 on the homepage without credentials and 200 on health with live data, storage and database ready. Check that genuine ingress appends the client IP last before relying on `TRUST_PROXY_HOPS=1`. Retest rate limiting from two different networks. If the proxy chain differs, fix trust settings before release.
+7. Run the acceptance checks below with synthetic records. Restart the app and retrieve a photo and private document through the signed-in API. Check the same paths anonymously for 401. A missing optional vision worker is expected on this plan. Verify manual submission, simulated outages and real map access. Record the real URL, release revision and results privately.
+
+### Publish, maintain and restart
+
+- **Cutover** · Keep the gate closed. Point the service at the fresh production database with matching migration credentials, apply migrations, remove owner access as above, rotate the session key and set a new staging key. Verify the first administrator privately as described below. Confirm the live database contains no test complaints or demo users. Only after these checks, set `RELEASE_MODE=public` in **Render → service → Environment** and choose **Save and deploy**. Remove the staging key. Confirm the real homepage and `/api/health` from a signed-out browser. Run write tests on isolated staging or with authorized real records. Never fabricate public complaints.
+- **Restart** · In **Render → service → Manual Deploy → Restart service**, keep the current revision and settings. Wait for the service to be live. Open the service's HTTPS URL with `/api/health` appended. Expect HTTP 200, `database=true`, `storage=true` and `dataset=live`. Recheck a protected upload. A cold start can delay the first request.
+- **Upgrade** · Back up PostgreSQL including media and test a restore. Run `npm run build` followed by `node --test scripts/test-hosted.mjs` on Linux with OpenSSL, Chromium and the repository dependencies installed. The test uses a new local PostgreSQL cluster, a temporary TLS certificate and simulated GPS. It never connects to the hosted service. Review and push the commit, then select **Manual Deploy → Deploy a specific commit** in Render. Apply migrations with the limited-time owner connection. Check health and the prior data before resuming traffic.
+- **Rollback** · Pause writes, close the staging gate and use the last known compatible deploy from Render's Events page. Recheck the schema and access settings. A code rollback does not reverse migrations. Restore a matched backup separately if necessary. Never reset the live database. Rotate provider tokens after provisioning and remove obsolete credentials.
+- **Limits** · PostgreSQL media consumes the same limited allowance as records. Before sustained use measure typical photo sizes and enforce retention and capacity limits. The free profile leaves FastAPI off to conserve memory. The separate loopback profile below supports it. No verified model is bundled.
+
+## Alternative host with persistent disk
 
 A small Linux host with persistent disk can serve the built web client, run Express and optionally run FastAPI. Use a dedicated PostgreSQL 17 database on private networking or a managed PostgreSQL service with TLS. For a low-cost trial, compare a free compute allowance plus a persistent disk with a managed PostgreSQL free tier such as Neon or Supabase. Check the provider's current volume persistence, sleep, region, storage, backup and connection limits. A static-only host cannot run this stack. An ephemeral app filesystem loses uploads on redeploy.
 
 Use one public HTTPS origin. Only the reverse proxy listens publicly. Keep Express and optional vision in the **same network namespace as their callers**. Express binds to loopback and the API contacts FastAPI on loopback. On a container platform the ingress process must share the API's network namespace or relay traffic locally. A separate remote vision URL is not supported by the current client. Keep the database, file volume and service ports private.
 
-## Build and migrate
+### Build and migrate on a disk-backed host
 
 1. Pin the reviewed Git revision. Use Node 24.5+ and npm in a Linux build environment matching the runtime CPU and OS for Sharp and bcrypt. Use a non-root service account. From the root run `npm ci --include=dev` and then `npm run build`. This generates Prisma, builds contracts, compiles the API and produces the static SPA. Keep the workspace layout, installed dependencies and built packages. The API needs `packages/contracts/dist` and its generated Prisma runtime.
 2. Back up the target database and private media together. Test recovery in a separate environment before an upgrade. A new database must be empty. Use a direct database connection with migration privileges for the one-time job. Inject `DATABASE_URL` through the runner's secret store. Never print the URL or pass it as a shell argument.
-3. Apply the eight existing migration directories once per release before admitting traffic. The command below invokes the repository's Prisma WebAssembly runner from the root. The job needs the migration files, schema and development dependencies. The second run should report zero pending migrations. Stop on failure and check the migration history. Do not reset the database or use schema push.
+3. Apply the nine migration directories once per release before admitting traffic. The command below invokes the repository's Prisma WebAssembly runner from the root. The job needs the migration files, schema and development dependencies. The second run should report zero pending migrations. Stop on failure and check the migration history. Do not reset the database or use schema push.
 
 ```sh
 node --input-type=module -e 'import { migrate } from "./scripts/migrate.mjs"; const result = await migrate(process.env.DATABASE_URL); console.log(result.appliedMigrationNames.length)'
@@ -21,7 +53,7 @@ node --input-type=module -e 'import { migrate } from "./scripts/migrate.mjs"; co
 4. Start the API with the restricted application database account. Run `node apps/api/dist/index.js` under a supervisor from the workspace root. The compiled entry point reads the process environment directly. The development launcher, automatic demo seeding and `admin:create` are disabled in production.
 5. For first access, have the designated administrator self-register via restricted staging or private production ingress. Have an authorized database operator verify identity and elevate that specific active live account to `ADMINISTRATOR` in an audited transaction. Check the ID, dataset and origin and require exactly one affected row. Revoke existing sessions and sign in again. Assign the other staff roles through the admin UI. Keep public registration citizen-only.
 
-## Runtime configuration
+### Runtime configuration on a disk-backed host
 
 | Variable | Setting |
 | --- | --- |

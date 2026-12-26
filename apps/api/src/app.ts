@@ -8,7 +8,7 @@ import { installPdfReports } from './pdf-report.js'
 import { installPhase8 } from './phase8.js'
 import { callVisionHealth } from './vision.js'
 import { errors, writeGuard, ensure } from './http.js'
-import { access, constants } from 'node:fs/promises'
+import { mediaReady } from './media.js'
 import {
   analyticsOverviewSchema,
   dashboardSchema,
@@ -47,9 +47,7 @@ export function createApp(db: PrismaClient, config: Config) {
         .then(() => true)
         .catch(() => false),
       callVisionHealth(config),
-      access(config.UPLOAD_DIR, constants.W_OK)
-        .then(() => true)
-        .catch(() => false),
+      mediaReady(db, config),
     ])
     res
       .status(database && storage ? 200 : 503)

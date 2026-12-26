@@ -7,6 +7,7 @@ export const configSchema = z
     API_PORT: z.coerce.number().int().min(1024).max(65535),
     VISION_PORT: z.coerce.number().int().min(1024).max(65535),
     VISION_TIMEOUT_MS: z.coerce.number().int().min(200).max(30000).default(5000),
+    MEDIA_STORE: z.enum(['filesystem', 'postgres']).default('filesystem'),
     UPLOAD_DIR: z.string().min(1),
     JWT_SECRET: z.string().trim().min(32),
     NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),
@@ -44,6 +45,8 @@ export const configSchema = z
       })
     }
     const production = value.NODE_ENV === 'production'
+    if (value.MEDIA_STORE === 'postgres' && value.DATASET !== 'live')
+      ctx.addIssue({ code: 'custom', message: 'Postgres media requires live data', path: ['MEDIA_STORE'] })
     if (production && value.DATASET !== 'live')
       ctx.addIssue({ code: 'custom', message: 'Demo access disabled', path: ['DATASET'] })
     const origin = value.APP_ORIGIN

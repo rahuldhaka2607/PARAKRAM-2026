@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readMedia } from './media.js'
 import type { Express, Request } from 'express'
 import PDFDocument from 'pdfkit'
 import QRCode from 'qrcode'
@@ -58,10 +57,11 @@ function buildPassportUrl(req: Request, config: Config, siteId: string): string 
   return `http://localhost:3000/roads/${siteId}`
 }
 
-async function readSafeJpeg(uploadDir: string, dataset: string, storageKey: string): Promise<Buffer | null> {
+async function readSafeJpeg(db: PrismaClient, config: Config, storageKey: string): Promise<Buffer | null> {
   if (!SAFE_IMG_KEY_RE.test(storageKey)) return null
   try {
-    const raw = await readFile(join(uploadDir, dataset, storageKey))
+    const raw = await readMedia(db, config, 'photo', storageKey)
+    if (!raw) return null
     return await sharp(raw)
       .resize({ width: 420, height: 280, fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 82 })
@@ -721,7 +721,7 @@ export function installPdfReports(
 
       const authorizedPhotos: Array<{ label: string; capturedAt: Date; buffer: Buffer }> = []
       for (const candidate of photoCandidates.slice(0, 4)) {
-        const buffer = await readSafeJpeg(config.UPLOAD_DIR, dataset, candidate.storageKey)
+        const buffer = await readSafeJpeg(db, config, candidate.storageKey)
         if (buffer) {
           authorizedPhotos.push({
             label: candidate.label,

@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 11.2 final refinement complete. See the [release report](FINAL_RELEASE_REPORT.md) for 24 audit resolutions, [local setup](README.md) and [Phase 12 hosting](DEPLOYMENT.md). No public deployment has occurred.
+**Status** · Phase 12 deployment preparation verified locally against the [Phase 11.2 release](FINAL_RELEASE_REPORT.md). [Render and Neon setup](DEPLOYMENT.md) is ready for provider authorization. No hosted resources, live migrations or public URL have been verified.
 
 ## Completed
 
@@ -114,11 +114,20 @@
 - [x] Verified the 18-day story and fresh role workflow with isolated records. Reviewed desktop, mobile, Hindi and dark layouts. Checked compiled production startup locally with vision unavailable.
 - [x] Prepared [deployment instructions](DEPLOYMENT.md). Phases 11.3 through 11.10 were consolidated into this release and cancelled.
 
+### Phase 12 · Hosting preparation
+
+- [x] Verified baseline `a158a54` on GitHub. Added a free-plan Render blueprint with private staging, static SPA and Express API on one origin and an explicit publication switch.
+- [x] Added private PostgreSQL media storage for the hosted live dataset. Each payload is created in the same transaction as its metadata. Kept file-based storage for local development.
+- [x] Exercised the production entry point with disposable PostgreSQL, temporary local TLS, synthetic accounts, generated evidence, simulated GPS, offline maps and no vision worker. Documented migration, restart, rollback and backup procedures.
+
 ## Pending
 
-### Phase 12 · Awaiting deployment instructions
+### Phase 12 · Provider authorization and publication
 
-- [ ] Select private staging infrastructure. Verify HTTPS, proxy trust and per-client throttling, PostgreSQL migration access, secrets, persistent private uploads, backups, recovery and first administrator access.
+- [ ] Authorize Neon and Render. Verify free allowances, provision isolated staging and check the real provider endpoint. The current Cloud network restricts provider access.
+- [ ] After staging passes, configure a separate live database, apply migrations, verify the private production instance, publish and record the real website and health URLs.
+
+- [ ] Verify provider HTTPS, proxy trust and per-client throttling, PostgreSQL migration access, secrets, persistent private uploads, backups, recovery and first administrator access.
 - [ ] Rehearse on the target network and real mobile devices with GPS, QR and tiles. Preserve manual reporting when vision is unavailable. Keep the optional detector disabled until a model has been validated.
 
 ### Later analytics
@@ -188,6 +197,8 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 11.2 | `npm run build`, then `npm run test` | Passed generation, TypeScript and Vite. All 17 Node/PostgreSQL and eight Python vision tests passed. PDF text extraction ran locally. |
 | Phase 11.2 | `npm run test:e2e` | Passed 19/19 Chromium tests in 4.5 minutes after correcting the initial three failures. The final language changes passed a web rebuild and 11/11 focused browser checks in 3.3 minutes. |
 | Phase 11.2 | Visual and startup checks | Nine pages at 1440 and 390 px plus the same nine in Hindi/dark at 390 px. All fit without horizontal overflow. Compiled production API with temporary live database applied eight migrations then zero. Verified health, demo denial, write origin and session cookie settings. |
+| Phase 12 | `npm run build` and targeted Node integration tests | Passed generation, compilation and bundling. Passed 7/7 checks from foundation, phase7-accountability, refinement and vision-integration. |
+| Phase 12 | `node --test scripts/test-hosted.mjs` | Passed local HTTPS staging gate, secure cookie, demo isolation, registration, login, mobile GPS, report, contractor, repair, inspector, recurrence, analytics, passport and PDFs. Photo and document bytes survived a web restart. Anonymous file reads denied. |
 
 ## Known issues and risks
 
