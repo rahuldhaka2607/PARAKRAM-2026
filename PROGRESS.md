@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 12 passed local deployment checks against the [Phase 11.2 release](FINAL_RELEASE_REPORT.md). The [Render Free service](DEPLOYMENT.md) started in protected staging with Neon Free. Hosted workflows and publication are pending.
+**Status** · Phase 12 deployed [66a25a7](https://github.com/rahuldhaka2607/PARAKRAM-2026/commit/66a25a7564246617edeb7fbc0aff65cd7a90bdd2) on Render Free with Neon Free. [RoadWatch AI](https://roadwatch-ai-8kif.onrender.com) · [API health](https://roadwatch-ai-8kif.onrender.com/api/health) · [Verification and operations](DEPLOYMENT.md).
 
 ## Completed
 
@@ -120,17 +120,17 @@
 - [x] Added private PostgreSQL media storage for the hosted live dataset. Each payload is created in the same transaction as its metadata. Kept file-based storage for local development.
 - [x] Exercised the production entry point with disposable PostgreSQL, temporary local TLS, synthetic accounts, generated evidence, simulated GPS, offline maps and no vision worker. Documented migration, restart, rollback and backup procedures.
 
-## Pending
-
 ### Phase 12 · Provider authorization and publication
 
 - [x] Verified the existing Neon Free project in Singapore and the separate staging database through the Neon API. Tested restricted runtime role provisioning and continued operation after removal of migration credentials with the local TLS integration check.
 - [x] Render authorized service creation in Singapore. Render reported a live gated deployment, nine staging migrations, restricted login verification and successful startup. Removed the provisioning variables for the next deploy.
 - [x] Tested opt-in workflow, restart, empty database and public preflight checks on disposable PostgreSQL.
-- [ ] Verify hosted workflows, persistence across restart and provider HTTPS.
-- [ ] After staging passes, configure a separate live database, apply migrations, verify the private production instance, publish and record the real website and health URLs.
+- [x] Verified the hosted staging workflow and authenticated private file retrieval across a Render restart. Anonymous evidence access returned 401.
+- [x] Migrated the empty production database, checked isolation and removed migration and staging credentials. The public deployment passed startup checks and Render marked the service live.
 
-- [ ] Verify provider HTTPS, proxy trust and per-client throttling, PostgreSQL migration access, secrets, persistent private uploads, backups, recovery and first administrator access.
+## Pending
+
+- [ ] Independently test public HTTPS from an allowed network. Check proxy trust, per-client throttling, backup restoration and first administrator access.
 - [ ] Rehearse on the target network and real mobile devices with GPS, QR and tiles. Preserve manual reporting when vision is unavailable. Keep the optional detector disabled until a model has been validated.
 
 ### Later analytics
