@@ -1,0 +1,26 @@
+name: RoadWatch Android APK
+on:
+  push:
+    branches: [mobile-apk]
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/roadwatch-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and verify demo APK
+        run: bash mobile/android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoadWatch-AI-Android
+          path: |
+            mobile/android/build/RoadWatch-AI.apk
+            mobile/android/build/RoadWatch-AI.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
