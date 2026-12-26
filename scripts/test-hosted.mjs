@@ -95,6 +95,9 @@ test(
     await once(edge, 'listening')
     const origin = 'https://' + host + ':' + edge.address().port
     const secret = () => randomBytes(32).toString('hex')
+    const runtime = new URL(cluster.url)
+    runtime.username = 'rw_stage_' + randomBytes(8).toString('hex')
+    runtime.password = secret()
     const env = {
       NODE_ENV: 'production',
       DATASET: 'live',
@@ -104,7 +107,8 @@ test(
       TRUST_PROXY_HOPS: 1,
       STAGING_KEY: secret(),
       JWT_SECRET: secret(),
-      DATABASE_URL: cluster.url,
+      DATABASE_URL: runtime.href,
+      PROVISION_RUNTIME_ROLE: 'yes',
       MIGRATION_DATABASE_URL: cluster.url,
     }
     async function launch(mode) {
@@ -145,6 +149,8 @@ test(
     }
     assert.equal((await http.get('/dashboard', { headers })).status(), 200)
     await stop()
+    delete env.PROVISION_RUNTIME_ROLE
+    delete env.MIGRATION_DATABASE_URL
     await launch('public')
     assert.equal((await http.get('/api/demo/story')).status(), 403)
     assert.equal((await http.get('/api/unknown')).status(), 404)
@@ -253,7 +259,6 @@ test(
     const image = await (await http.get(photoPath)).body()
     assert.equal((await sharp(image).metadata()).format, 'jpeg')
     await stop()
-    delete env.MIGRATION_DATABASE_URL
     await launch('public')
     assert.ok((await (await http.get(photoPath)).body()).equals(image))
     const docPath = '/api/documents/' + doc.id

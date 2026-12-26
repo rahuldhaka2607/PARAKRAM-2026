@@ -124,7 +124,8 @@
 
 ### Phase 12 · Provider authorization and publication
 
-- [ ] Authorize Neon and Render. Verify free allowances, provision isolated staging and check the real provider endpoint. The current Cloud network restricts provider access.
+- [x] Verified both provider APIs, the existing Neon Free project in Singapore and the isolated staging database. Tested restricted runtime role provisioning and continued operation after removal of migration credentials with the local TLS integration check.
+- [ ] Deploy the protected free service and verify the provider endpoint.
 - [ ] After staging passes, configure a separate live database, apply migrations, verify the private production instance, publish and record the real website and health URLs.
 
 - [ ] Verify provider HTTPS, proxy trust and per-client throttling, PostgreSQL migration access, secrets, persistent private uploads, backups, recovery and first administrator access.

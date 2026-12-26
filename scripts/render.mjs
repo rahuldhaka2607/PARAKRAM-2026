@@ -10,6 +10,7 @@ import { createApp } from '../apps/api/dist/app.js'
 import { configSchema } from '../apps/api/dist/config.js'
 import { mediaReady } from '../apps/api/dist/media.js'
 import { migrate } from './migrate.mjs'
+import { provisionRuntime } from './provision-runtime.mjs'
 
 function databaseUrl(value) {
   const url = new URL(value)
@@ -39,8 +40,12 @@ async function start() {
   await access(resolve(dist, 'index.html'))
   if (env.MIGRATION_DATABASE_URL) {
     const target = databaseUrl(env.MIGRATION_DATABASE_URL)
+    if (env.PROVISION_RUNTIME_ROLE === 'yes' && !staging) throw Error()
     const result = await migrate(target)
     console.log('Migrations applied', result.appliedMigrationNames.length)
+    if (env.PROVISION_RUNTIME_ROLE === 'yes') {
+      await provisionRuntime(target, config.DATABASE_URL)
+    }
   }
   const db = new PrismaClient({
     adapter: new PrismaPg({
