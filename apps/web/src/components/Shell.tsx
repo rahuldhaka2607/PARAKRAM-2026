@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
+  ArrowRight,
   PanelLeftClose,
   PanelLeftOpen,
   Moon,
@@ -304,8 +305,8 @@ export default function Shell() {
           {data?.dataset === 'demo' && (
             <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200 px-3 py-2 text-[13px] font-medium flex flex-wrap items-center justify-between gap-2">
               <span>{t('demo_banner')}</span>
-              <Link to="/demo" className="underline text-xs font-semibold">
-                {t('nav_demo_mode')} →
+              <Link to="/demo" className="inline-flex items-center gap-1 underline text-xs font-semibold">
+                {t('nav_demo_mode')} <ArrowRight size={13} aria-hidden />
               </Link>
             </div>
           )}
@@ -316,18 +317,15 @@ export default function Shell() {
           )}
 
           <h1 className="sr-only">{title}</h1>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={pathname}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="min-w-0"
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className="min-w-0"
+          >
+            <Outlet />
+          </motion.div>
         </main>
       </div>
     </div>

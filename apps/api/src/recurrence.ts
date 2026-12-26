@@ -67,6 +67,15 @@ export function classifyPriorityBand(
 
 export const POTENTIAL_WARRANTY_REVIEW_NOTICE = 'Potential warranty review required.'
 
+export function inWarrantyWindow(
+  repair: { completedAt: Date; warrantyStartsAt?: Date | null; warrantyExpiresAt?: Date | null },
+  observedAt: Date,
+) {
+  return repair.warrantyExpiresAt != null &&
+    observedAt >= (repair.warrantyStartsAt ?? repair.completedAt) &&
+    observedAt <= repair.warrantyExpiresAt
+}
+
 export function addWarrantyMonths(start: Date, months: number): Date {
   const d = new Date(start.getTime())
   d.setUTCMonth(d.getUTCMonth() + months)
@@ -316,7 +325,7 @@ export function analyzeSiteMemory(params: {
         (!rep.linkedRepairId || rep.linkedRepairId === repair.id),
     )
     const pending = inWindow.find(
-      (rep) => rep.status === 'PENDING' && rep.recurrenceStatus === 'PENDING_REVIEW',
+      (rep) => rep.status !== 'DUPLICATE' && rep.status !== 'REJECTED' && rep.recurrenceStatus === 'PENDING_REVIEW',
     )
 
     if (confirmed) {
@@ -325,7 +334,7 @@ export function analyzeSiteMemory(params: {
       const band = classifyPriorityBand(interval.elapsedDays, thresholds)
       const warrantyExpiresAt = repair.warrantyExpiresAt ?? null
       const inWarranty =
-        warrantyExpiresAt !== null && confirmed.observedAt.getTime() <= warrantyExpiresAt.getTime()
+        inWarrantyWindow(repair, confirmed.observedAt)
       cycles.push({
         cycleNumber,
         repairId: repair.id,
@@ -434,8 +443,7 @@ export function analyzeSiteMemory(params: {
     const allowPrev = match.repair.defectId ? authorizedDefectIds.has(match.repair.defectId) : false
     const allowCurr = rep.defectId ? authorizedDefectIds.has(rep.defectId) : false
     const underWarrantyWindow =
-      match.repair.warrantyExpiresAt != null &&
-      rep.observedAt.getTime() <= match.repair.warrantyExpiresAt.getTime()
+      inWarrantyWindow(match.repair, rep.observedAt)
     const alert: RecurrenceAlertItem = {
       reportId: rep.id,
       defectId: rep.defectId,

@@ -52,6 +52,7 @@ export type RecurrenceFilter = z.infer<typeof recurrenceFilterValues>
 export const repairClaimStatuses = z.enum(['SUBMITTED', 'APPROVED', 'REJECTED'])
 
 export const sharedFilterSchema = z.object({
+  inspection: z.literal('PENDING').optional(),
   q: z.string().trim().max(120).optional(),
   complaintId: z.string().trim().max(80).optional(),
   roadId: z.string().trim().max(80).optional(),
@@ -1125,6 +1126,7 @@ export type NotificationItem = {
 }
 
 export type NotificationCentreData = {
+  hasMore: boolean
   unreadCount: number
   items: NotificationItem[]
   followUpReminders: Array<{

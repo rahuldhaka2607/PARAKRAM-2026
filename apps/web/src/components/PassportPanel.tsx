@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -26,6 +27,7 @@ export function RoadPassportPanel({
   data: PublicHistory
   standalone?: boolean
 }) {
+  const { lang, roadLabel, categoryLabel } = useI18n()
   const { summary, cycles } = data
   const passportPath = `/roads/${summary.id}`
   const shareUrl =
@@ -43,7 +45,7 @@ export function RoadPassportPanel({
 
   return (
     <div className="grid gap-5">
-      <section className="panel p-5 sm:p-6 grid gap-5">
+      <section className="panel min-w-0 border-t-4 border-t-blue-500 p-4 sm:p-6 grid gap-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex gap-3 text-sm min-w-0">
             <MapPinned className="text-link shrink-0 mt-0.5" />
@@ -53,20 +55,20 @@ export function RoadPassportPanel({
                 <h3 className="font-semibold text-base sm:text-lg">
                   {summary.road}, {summary.city}
                 </h3>
-                {summary.origin === 'seeded' && <span className="tag">Demo seed</span>}
+                {summary.origin === 'seeded' && <span className="tag">{roadLabel('Demo seed')}</span>}
               </div>
               <p className="text-muted">
                 {summary.landmark || 'No landmark recorded'}
                 {summary.direction ? ` · ${summary.direction}` : ''}
               </p>
-              <p className="text-xs text-muted font-mono break-all">Segment ID: {summary.id}</p>
+              <p className="text-xs text-muted font-mono break-all select-all">{lang === 'hi' ? 'सड़क आईडी' : 'Segment ID:'} {summary.id}</p>
               <p className="text-xs text-muted">
-                Coordinates: {summary.latitude.toFixed(5)}, {summary.longitude.toFixed(5)}
-                {summary.lastUpdatedAt ? ` · Last updated: ${dateTime(summary.lastUpdatedAt)}` : ''}
+                {lang === 'hi' ? 'निर्देशांक' : 'Coordinates:'} {summary.latitude.toFixed(5)}, {summary.longitude.toFixed(5)}
+                {summary.lastUpdatedAt ? ` · ${lang === 'hi' ? 'अंतिम अपडेट' : 'Last updated:'} ${dateTime(summary.lastUpdatedAt)}` : ''}
               </p>
-              <div className="flex flex-wrap gap-3 pt-1 text-xs font-medium">
+              {!standalone && <div className="flex flex-wrap gap-3 pt-1 text-xs font-medium">
                 <Link to={'/live-map?site=' + summary.id} className="text-link">
-                  View on Live Map →
+                  {lang === 'hi' ? 'नक्शे पर देखें →' : 'View on Live Map →'}
                 </Link>
                 <a
                   href={`/api/sites/${summary.id}/report.pdf`}
@@ -75,18 +77,16 @@ export function RoadPassportPanel({
                   className="text-link inline-flex items-center gap-1"
                 >
                   <FileDown size={12} />
-                  Download Public PDF Report
+                  {lang === 'hi' ? 'सार्वजनिक PDF डाउनलोड करें' : 'Download Public PDF Report'}
                 </a>
-                {!standalone && (
                   <Link
                     to={passportPath}
                     className="text-link inline-flex items-center gap-1"
                   >
-                    Open public road passport
+                    {lang === 'hi' ? 'सड़क पासपोर्ट देखें' : 'Open public road passport'}
                     <ExternalLink size={12} />
                   </Link>
-                )}
-              </div>
+              </div>}
             </div>
           </div>
 
@@ -95,34 +95,34 @@ export function RoadPassportPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs sm:text-sm">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 tabular-nums text-xs sm:text-sm">
           <div className="rounded-lg bg-surface border border-line p-3">
-            <dt className="text-xs text-muted">Total complaints</dt>
+            <dt className="text-xs text-muted">{roadLabel('Total complaints')}</dt>
             <dd className="text-lg font-semibold mt-0.5">
               {summary.totalComplaints.toLocaleString('en-IN')}
             </dd>
           </div>
           <div className="rounded-lg bg-surface border border-line p-3">
-            <dt className="text-xs text-muted">Unique defects</dt>
+            <dt className="text-xs text-muted">{roadLabel('Unique defects')}</dt>
             <dd className="text-lg font-semibold mt-0.5">
               {summary.uniqueDefectCount.toLocaleString('en-IN')}
             </dd>
           </div>
           <div className="rounded-lg bg-surface border border-line p-3">
-            <dt className="text-xs text-muted">Verified repairs</dt>
+            <dt className="text-xs text-muted">{roadLabel('Verified repairs')}</dt>
             <dd className="text-lg font-semibold mt-0.5">
               {summary.approvedRepairCount.toLocaleString('en-IN')}
             </dd>
           </div>
           <div className="rounded-lg bg-surface border border-line p-3">
-            <dt className="text-xs text-muted">Confirmed recurrences</dt>
+            <dt className="text-xs text-muted">{roadLabel('Confirmed recurrences')}</dt>
             <dd className="text-lg font-semibold mt-0.5">
               {summary.confirmedRecurringCount.toLocaleString('en-IN')}
             </dd>
           </div>
           <div className="rounded-lg bg-surface border border-line p-3 col-span-2">
             <dt className="text-xs text-muted flex items-center gap-1">
-              <Clock size={12} /> Observed durability
+              <Clock size={12} /> {lang === 'hi' ? 'दर्ज अवधि' : 'Observed durability'}
             </dt>
             <dd className="text-sm font-semibold mt-1">{durabilityLabel}</dd>
           </div>
@@ -132,10 +132,10 @@ export function RoadPassportPanel({
           <div className="rounded-xl border border-line bg-surface p-3.5 text-xs sm:text-sm grid gap-1">
             <span className="font-semibold flex items-center gap-1.5">
               <HistoryIcon size={15} className="text-link" />
-              First reported issue ({summary.firstReportedIssue.category}) ·{' '}
+              {lang === 'hi' ? 'पहली शिकायत' : 'First reported issue'} ({categoryLabel(summary.firstReportedIssue.category)}) ·{' '}
               {dateTime(summary.firstReportedIssue.observedAt)}
             </span>
-            <p className="text-muted">{summary.firstReportedIssue.summary}</p>
+
           </div>
         )}
 
@@ -143,21 +143,21 @@ export function RoadPassportPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold flex items-center gap-1.5">
               <IndianRupee size={15} className="text-teal-600" />
-              Recorded repair expenditure on this road
+              {lang === 'hi' ? 'इस सड़क की मरम्मत पर दर्ज व्यय' : 'Recorded repair expenditure on this road'}
             </span>
             <span className="text-xs text-muted">
-              Personal reporter details and private evidence remain redacted on public passports.
+              {lang === 'hi' ? 'सार्वजनिक पासपोर्ट पर निजी जानकारी और प्रमाण छिपाए गए हैं।' : 'Personal reporter details and private evidence remain redacted on public passports.'}
             </span>
           </div>
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-1">
             <div className="rounded-lg bg-card border border-line p-3">
-              <dt className="text-xs text-muted">Total recorded expenditure</dt>
+              <dt className="text-xs text-muted">{lang === 'hi' ? 'कुल दर्ज व्यय' : 'Total recorded expenditure'}</dt>
               <dd className="font-semibold text-base mt-0.5">
                 {formatInr(summary.recordedExpenditureInr ?? 0)}
               </dd>
             </div>
             <div className="rounded-lg bg-card border border-line p-3">
-              <dt className="text-xs text-muted">Repeated repair expenditure</dt>
+              <dt className="text-xs text-muted">{lang === 'hi' ? 'बार-बार मरम्मत पर व्यय' : 'Repeated repair expenditure'}</dt>
               <dd className="font-semibold text-base mt-0.5">
                 {formatInr(summary.repeatedRepairExpenditureInr ?? 0)}
               </dd>
@@ -170,7 +170,7 @@ export function RoadPassportPanel({
             </div>
           </dl>
           <p className="text-[11px] text-muted">
-            Expenditure totals reflect verified numeric amounts entered on submitted repair records and do not allege waste, misconduct, or fraud.
+            {lang === 'hi' ? 'कुल में लंबित और अस्वीकृत दावे शामिल हैं। ये भुगतान के प्रमाण नहीं हैं।' : 'Totals include pending and rejected repair claims. Recorded amounts do not confirm payment.'}
           </p>
         </div>
 
@@ -189,7 +189,7 @@ export function RoadPassportPanel({
       {cycles.length > 0 && (
         <section className="panel p-5 sm:p-6 grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-base">Repair cycles, warranty windows &amp; cycle costs</h3>
+            <h3 className="font-semibold text-base">{lang === 'hi' ? 'मरम्मत चक्र, वारंटी और लागत' : 'Repair cycles, warranty windows & cycle costs'}</h3>
             <span className="text-xs text-muted">{cycles.length} approved cycle(s)</span>
           </div>
           <div className="grid gap-3">
@@ -250,7 +250,7 @@ export function RoadPassportPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-base flex items-center gap-2">
             <ClipboardCheck size={17} className="text-link" />
-            Public inspection summaries
+            {lang === 'hi' ? 'सार्वजनिक निरीक्षण सारांश' : 'Public inspection summaries'}
           </h3>
           <span className="text-xs text-muted">{summary.inspections.length} inspection record(s)</span>
         </div>
@@ -276,7 +276,7 @@ export function RoadPassportPanel({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-muted">No field inspection records filed on this road yet.</p>
+          <p className="text-xs text-muted">{lang === 'hi' ? 'इस सड़क पर अभी निरीक्षण दर्ज नहीं है।' : 'No field inspection records filed on this road yet.'}</p>
         )}
       </section>
     </div>

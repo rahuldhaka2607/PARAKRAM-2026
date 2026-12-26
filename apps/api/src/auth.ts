@@ -57,6 +57,14 @@ export function visibleCases(user: User): Prisma.DefectWhereInput {
 
 export type OptionalUser = (req: Request) => Promise<User | null>
 
+// Resolve at read time so older notifications also respect role changes.
+export function notificationTarget(role: Role, path: string | null) {
+  if (!path) return null
+  if (role === 'CITIZEN' && ['/accountability', '/inspections'].includes(path)) return '/my-reports'
+  if (path === '/repair-verification' && role !== 'CITIZEN' && role !== 'INSPECTOR') return '/my-reports'
+  return path
+}
+
 export function installAuth(app: Express, db: PrismaClient, config: Config) {
   const dataset = config.DATASET
   const production = config.NODE_ENV === 'production'
@@ -197,22 +205,21 @@ export function installAuth(app: Express, db: PrismaClient, config: Config) {
   app.get(
     '/api/notifications',
     protect([], async (_req, res, user) => {
-      res.json(
-        await db.notification.findMany({
-          where: { dataset, userId: user.id },
-          orderBy: { createdAt: 'desc' },
-          take: 25,
-          select: {
-            id: true,
-            message: true,
-            category: true,
-            actionUrl: true,
-            defectId: true,
-            readAt: true,
-            createdAt: true,
-          },
-        }),
-      )
+      const items = await db.notification.findMany({
+        where: { dataset, userId: user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: {
+          id: true,
+          message: true,
+          category: true,
+          actionUrl: true,
+          defectId: true,
+          readAt: true,
+          createdAt: true,
+        },
+      })
+      res.json(items.map((n) => ({ ...n, actionUrl: notificationTarget(user.role, n.actionUrl) })))
     }),
   )
   app.post(

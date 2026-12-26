@@ -49,11 +49,10 @@ export function parseSharedFilters(query: unknown): SharedFilters {
 }
 
 export function dateBounds(filters: SharedFilters) {
-  let fromDate = filters.from ? new Date(`${filters.from}T00:00:00.000+05:30`) : null
-  let toDate = filters.to ? new Date(`${filters.to}T23:59:59.999+05:30`) : null
-  if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
-    ;[fromDate, toDate] = [toDate, fromDate]
-  }
+  let { from, to } = filters
+  if (from && to && from > to) [from, to] = [to, from]
+  const fromDate = from ? new Date(from + 'T00:00:00.000+05:30') : null
+  const toDate = to ? new Date(to + 'T23:59:59.999+05:30') : null
   return { fromDate, toDate }
 }
 
@@ -206,7 +205,7 @@ export async function loadFilteredWorkspace(
             reviewedAt: true,
             reviewNotes: true,
             images,
-            supports: { select: { id: true, notes: true, createdAt: true } },
+            supports: { select: { id: true, userId: true, notes: true, createdAt: true } },
           },
         },
         repairs: {
@@ -387,9 +386,7 @@ export async function loadFilteredWorkspace(
 
     const matchingDefectIdSet = new Set(matchingDefects.map((d) => d.id))
     const matchingRepairs = repairs.filter((rep) => {
-      if (!inDateRange(rep.completedAt) && !(hasDateFilter && rep.defectId && matchingDefectIdSet.has(rep.defectId))) {
-        if (hasDateFilter) return false
-      }
+      if (!inDateRange(rep.completedAt)) return false
       if (filters.contractorId && rep.contractorId !== filters.contractorId) return false
       if (
         (filters.category || filters.severity || filters.status) &&
@@ -473,6 +470,7 @@ export async function loadFilteredWorkspace(
         (!hasDefectFilter && !hasDateFilter && inDateRange(ins.scheduledAt)),
     )
     const pendingInspections = matchingInspections.filter((i) => i.inspectedAt === null).length
+    if (filters.inspection === 'PENDING' && !pendingInspections) continue
     const nowRef = new Date()
     const overdueInspectionsCount = matchingInspections.filter(
       (i) => i.inspectedAt === null && i.scheduledAt.getTime() < nowRef.getTime(),
@@ -499,7 +497,7 @@ export async function loadFilteredWorkspace(
         status: r.status,
         observedAt: r.observedAt,
         reporterId: r.reporterId,
-        supportCount: r.supports.length,
+        supporterIds: r.supports.map((s) => s.userId),
       })),
       approvedRepairs: approvedInScope,
       overdueInspections: overdueInspectionsCount,
@@ -685,7 +683,7 @@ export async function buildDashboardPayload(
     .slice(0, 8)
     .map((l) => ({
       id: l.id,
-      title: actionTitle(l.action, l.details),
+      title: actionTitle(l.action, isStaff ? l.details : null),
       status: l.action.toLowerCase().replace(/_/g, ' '),
       role: roleNames[l.role],
       time: l.createdAt.toISOString(),
@@ -746,8 +744,12 @@ export async function buildDashboardPayload(
   }
   for (const r of allReports) ensureBucket(r.observedAt).reports += 1
   for (const r of allRepairs) if (r.status === 'APPROVED') ensureBucket(r.completedAt).approvedRepairs += 1
+  const { fromDate, toDate } = dateBounds(rawFilters)
   for (const c of confirmedCycles) {
-    if (c.firstObservedAt) ensureBucket(new Date(c.firstObservedAt)).confirmedRecurrences += 1
+    if (!c.firstObservedAt) continue
+    const observed = new Date(c.firstObservedAt)
+    if ((fromDate && observed < fromDate) || (toDate && observed > toDate)) continue
+    ensureBucket(observed).confirmedRecurrences += 1
   }
   const recurrenceTrends = [...trendMap.values()].sort((a, b) => a.period.localeCompare(b.period))
 

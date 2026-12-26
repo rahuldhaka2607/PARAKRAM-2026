@@ -344,9 +344,10 @@ export function computeRoadHealthBreakdown(params: {
     }
   })
 
-  const score = clamp(0, 100, Math.round(weightedScore))
+  const score = activeWeightTotal === 0 ? null : clamp(0, 100, Math.round(weightedScore))
   const label = healthLabelForScore(score)
-  const coverageStatus = activeWeightTotal >= 75 ? 'ADEQUATE' : 'LIMITED'
+  const coverageStatus =
+    activeWeightTotal === 0 ? 'INSUFFICIENT' : activeWeightTotal >= 75 ? 'ADEQUATE' : 'LIMITED'
 
   return {
     score,
@@ -368,6 +369,7 @@ export function computeInspectionRisk(params: {
     status: string
     observedAt: Date
     reporterId?: string | null
+    supporterIds?: string[]
     supportCount?: number
   }[]
   approvedRepairs: { completedAt: Date }[]
@@ -390,7 +392,7 @@ export function computeInspectionRisk(params: {
   }
   const sevOrder: Severity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
   const topSev = params.openDefects.length
-    ? sevOrder.find((s) => params.openDefects.some((d) => d.severity === s)) ?? 'MEDIUM'
+    ? (sevOrder.find((s) => params.openDefects.some((d) => d.severity === s)) ?? 'MEDIUM')
     : null
   const severityPoints = topSev ? sevPtsMap[topSev] : 0
   const severityEvidence = topSev
@@ -455,7 +457,8 @@ export function computeInspectionRisk(params: {
     maxAgeDays = Math.max(0, Math.floor((now.getTime() - oldestMs) / 86_400_000))
     agePoints = maxAgeDays >= 30 ? 9 : maxAgeDays >= 14 ? 7 : maxAgeDays >= 5 ? 4 : 2
   }
-  const overdueBonus = params.overdueInspections > 0 ? Math.min(4, params.overdueInspections * 3) : 0
+  const overdueBonus =
+    params.overdueInspections > 0 ? Math.min(4, params.overdueInspections * 3) : 0
   const ageTotalPoints = Math.min(12, agePoints + overdueBonus)
   const ageEvidence = params.openDefects.length
     ? `Oldest open complaint is ${maxAgeDays} day(s) old${params.overdueInspections ? `; ${params.overdueInspections} inspection(s) overdue` : ''}.`
@@ -468,7 +471,16 @@ export function computeInspectionRisk(params: {
   const activeValidReports = validReports.filter(
     (r) => !r.defectId || activeDefectIds.has(r.defectId),
   )
-  const totalSupports = activeValidReports.reduce((s, r) => s + (r.supportCount ?? 0), 0)
+  // Historical self-support and repeated endorsements are not independent observations.
+  const people = new Set(activeValidReports.map((r) => r.reporterId).filter(Boolean))
+  let totalSupports = 0
+  for (const report of activeValidReports) {
+    if (!report.supporterIds) totalSupports += report.supportCount ?? 0
+    for (const id of report.supporterIds ?? []) {
+      if (!people.has(id)) totalSupports++
+      people.add(id)
+    }
+  }
   const uniqueReporters = new Set(
     activeValidReports.map((r) => r.reporterId).filter((id): id is string => Boolean(id)),
   ).size

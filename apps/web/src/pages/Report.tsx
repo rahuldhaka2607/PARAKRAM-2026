@@ -99,10 +99,10 @@ export default function Report() {
   }
 
   const save = useAction((form: FormData) =>
-    api<{ id: string; siteId: string; possibleRecurrence?: boolean }>('/reports', 'POST', form),
+    api<{ id: string; defectId: string | null; siteId: string; possibleRecurrence?: boolean }>('/reports', 'POST', form),
   )
   const support = useAction((reportId: string) =>
-    api<{ id: string; siteId: string }>('/reports/' + reportId + '/support', 'POST', {}),
+    api<{ id: string; defectId: string | null; siteId: string }>('/reports/' + reportId + '/support', 'POST', {}),
   )
 
   const sites = data?.sites ?? []
@@ -148,7 +148,7 @@ export default function Report() {
   function locate() {
     setGps('')
     if (!navigator.geolocation) {
-      setGps('Enter the coordinates manually.')
+      setGps(isHi ? 'निर्देशांक दर्ज करें।' : 'Enter the coordinates manually.')
       return
     }
     setLocating(true)
@@ -162,7 +162,7 @@ export default function Report() {
         setLocating(false)
       },
       () => {
-        setGps('Location unavailable. Enter coordinates or choose an existing road.')
+        setGps(isHi ? 'स्थान उपलब्ध नहीं है। निर्देशांक दर्ज करें या सड़क चुनें।' : 'Location unavailable. Enter coordinates or choose an existing road.')
         setLocating(false)
       },
       { timeout: 8000, enableHighAccuracy: true },
@@ -209,7 +209,7 @@ export default function Report() {
   const isHi = lang === 'hi'
   if (receipt) {
     const supported = Boolean(support.data && !save.data)
-    const trackRef = (save.data as { defectId?: string } | undefined)?.defectId ?? receipt.id
+    const trackRef = receipt.defectId ?? receipt.id
     const trackCode = `RW-CASE-${trackRef.slice(-8).toUpperCase()}`
     return (
       <div className="panel py-8">
@@ -277,7 +277,7 @@ export default function Report() {
       ) : (
         <div className="grid xl:grid-cols-[1fr_300px] gap-5 items-start">
           <form className="panel grid gap-5 p-5 sm:p-7" onSubmit={submit}>
-            <Field label="Road segment">
+            <Field label={isHi ? 'सड़क खंड' : 'Road segment'}>
               <select
                 value={id}
                 onChange={(e) => {
@@ -288,7 +288,7 @@ export default function Report() {
                   }
                 }}
               >
-                <option value="">Enter a new location</option>
+                <option value="">{isHi ? 'नया स्थान दर्ज करें' : 'Enter a new location'}</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.road}, {s.city} · {s.landmark || s.latitude.toFixed(5)}
@@ -316,7 +316,7 @@ export default function Report() {
                     name="city"
                     value={cityName}
                     onChange={(e) => setCityName(e.target.value)}
-                    placeholder="Ghaziabad"
+                    placeholder={isHi ? 'गाज़ियाबाद' : 'Ghaziabad'}
                   />
                 </Field>
                 <Field label={isHi ? 'सड़क का नाम' : 'Road name'}>
@@ -327,13 +327,13 @@ export default function Report() {
                     maxLength={100}
                     value={roadName}
                     onChange={(e) => setRoadName(e.target.value)}
-                    placeholder="Link Road"
+                    placeholder={isHi ? 'लिंक रोड' : 'Link Road'}
                   />
                 </Field>
               </div>
               <div className="form-grid">
                 <Field label={isHi ? 'लैंडमार्क या दिशा' : 'Landmark or direction'}>
-                  <input name="landmark" maxLength={150} placeholder="Near the metro station" />
+                  <input name="landmark" maxLength={150} placeholder={isHi ? 'मेट्रो स्टेशन के पास' : 'Near the metro station'} />
                 </Field>
                 <Field label={isHi ? 'सड़क की दिशा (वैकल्पिक)' : 'Road direction (optional)'}>
                   <input
@@ -341,7 +341,7 @@ export default function Report() {
                     maxLength={80}
                     value={direction}
                     onChange={(e) => setDirection(e.target.value)}
-                    placeholder="Northbound / Towards Noida"
+                    placeholder={isHi ? 'उत्तर दिशा / नोएडा की ओर' : 'Northbound / Towards Noida'}
                   />
                 </Field>
               </div>
@@ -391,7 +391,7 @@ export default function Report() {
                     step="1"
                     value={accuracy}
                     onChange={(e) => setAccuracy(e.target.value)}
-                    placeholder="Optional (e.g. 12)"
+                    placeholder={isHi ? 'वैकल्पिक (जैसे 12)' : 'Optional (e.g. 12)'}
                   />
                 </Field>
               </div>
@@ -399,7 +399,7 @@ export default function Report() {
 
             {(quickNearby.length > 0 || candidates.length > 0) && (
               <section
-                aria-label="Nearby road damage check"
+                aria-label={isHi ? 'आसपास की सड़क क्षति की जाँच' : 'Nearby road damage check'}
                 className="rounded-xl border border-amber-300 bg-amber-50/75 dark:border-amber-700 dark:bg-amber-950/35 p-4 grid gap-3 text-sm"
               >
                 <div className="flex items-start gap-2.5">
@@ -415,7 +415,9 @@ export default function Report() {
                           : 'Matching road segments found within radius.'}
                     </h3>
                     <p className="text-muted text-xs mt-1">
-                      Nearby roads within {nearbyQuery.data?.effectiveRadiusMetres ?? 25} m. Distinct nearby potholes are never merged automatically.
+                      {isHi
+                        ? `${nearbyQuery.data?.effectiveRadiusMetres ?? 25} मीटर के भीतर की सड़कें। अलग गड्ढों की शिकायतें अपने आप नहीं मिलाई जातीं।`
+                        : `Nearby roads within ${nearbyQuery.data?.effectiveRadiusMetres ?? 25} m. Distinct nearby potholes are never merged automatically.`}
                     </p>
                   </div>
                 </div>
@@ -453,19 +455,23 @@ export default function Report() {
                           setTargetDefectId(undefined)
                         }}
                       >
-                        Use this road segment
+                        {isHi ? 'यह सड़क खंड चुनें' : 'Use this road segment'}
                       </Button>
                     </div>
 
                     {c.directionConflict && (
                       <p className="text-xs text-amber-800 dark:text-amber-200">
-                        Different road direction recorded ({c.site.direction}). Keep separate carriageways distinct unless it is the same spot.
+                        {isHi
+                          ? `सड़क की दिशा अलग है (${c.site.direction})। अलग मार्गों की क्षति अलग दर्ज करें।`
+                          : `Different road direction recorded (${c.site.direction}). Keep separate carriageways distinct unless it is the same spot.`}
                       </p>
                     )}
 
                     {c.recentApprovedRepair && (
                       <p className="text-xs rounded bg-soft p-2.5">
-                        Previous approved repair on {dateTime(c.recentApprovedRepair.completedAt)} ({c.recentApprovedRepair.elapsedLabel} ago · {c.recentApprovedRepair.priorityLabel}). Reporting here will flag a possible recurrence for inspection.
+                        {isHi
+                          ? `पिछली स्वीकृत मरम्मत ${dateTime(c.recentApprovedRepair.completedAt)} को हुई। यहाँ रिपोर्ट करने पर संभावित पुनरावृत्ति की जाँच होगी।`
+                          : `Previous approved repair on ${dateTime(c.recentApprovedRepair.completedAt)} (${c.recentApprovedRepair.elapsedLabel} ago · ${c.recentApprovedRepair.priorityLabel}). Reporting here will flag a possible recurrence for inspection.`}
                       </p>
                     )}
 
@@ -473,7 +479,7 @@ export default function Report() {
                       <div key={d.defectId} className="border-t border-line pt-2.5 grid gap-2">
                         <div className="flex flex-wrap justify-between gap-2 text-xs">
                           <span className="font-medium">
-                            {d.category} · Reported {dateTime(d.observedAt)} · {d.supportCount} supporter(s)
+                            {categoryLabel(d.category)} · {isHi ? 'रिपोर्ट' : 'Reported'} {dateTime(d.observedAt)} · {d.supportCount} {isHi ? 'समर्थक' : 'supporter(s)'}
                           </span>
                           <span className="tag">{d.status}</span>
                         </div>
@@ -486,7 +492,7 @@ export default function Report() {
                             onClick={() => support.mutate(d.reportId)}
                           >
                             <ThumbsUp />
-                            {d.alreadySupported ? 'Already supported' : 'Support Existing Report'}
+                            {isHi ? (d.alreadySupported ? 'पहले से दर्ज' : 'शिकायत का समर्थन करें') : d.alreadySupported ? 'Already supported' : 'Support Existing Report'}
                           </Button>
                           <Button
                             type="button"
@@ -499,7 +505,7 @@ export default function Report() {
                             }}
                           >
                             <PlusCircle />
-                            Add Additional Evidence
+                            {isHi ? 'अतिरिक्त प्रमाण जोड़ें' : 'Add Additional Evidence'}
                           </Button>
                           <Button
                             type="button"
@@ -511,7 +517,7 @@ export default function Report() {
                             }}
                           >
                             <Split />
-                            Report Different Damage
+                            {isHi ? 'अलग क्षति दर्ज करें' : 'Report Different Damage'}
                           </Button>
                         </div>
                       </div>
@@ -525,7 +531,7 @@ export default function Report() {
             {submissionMode === 'additional' && targetDefectId && (
               <div className="rounded-lg bg-soft p-3.5 text-sm flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Adding additional evidence to the existing complaint (your photo and timestamp will be stored separately).
+                  {isHi ? 'मौजूदा शिकायत में अतिरिक्त प्रमाण जोड़ा जाएगा। आपकी फ़ोटो और समय अलग रखे जाएँगे।' : 'Adding additional evidence to the existing complaint (your photo and timestamp will be stored separately).'}
                 </span>
                 <Button
                   type="button"
@@ -536,14 +542,14 @@ export default function Report() {
                     setTargetDefectId(undefined)
                   }}
                 >
-                  Switch to new damage
+                  {isHi ? 'नई क्षति चुनें' : 'Switch to new damage'}
                 </Button>
               </div>
             )}
 
             {submissionMode === 'distinct' && (
               <div className="rounded-lg border border-line bg-surface p-3.5 text-xs sm:text-sm">
-                Reporting separate distinct damage — this creates an independent defect record and will not merge automatically.
+                {isHi ? 'अलग क्षति की शिकायत स्वतंत्र रूप से दर्ज होगी। इसे किसी अन्य शिकायत में नहीं मिलाया जाएगा।' : 'Reporting separate distinct damage — this creates an independent defect record and will not merge automatically.'}
               </div>
             )}
 
@@ -607,13 +613,13 @@ export default function Report() {
 
             {selectedFile && (
               <section
-                aria-label="Image quality and detection preview"
+                aria-label={isHi ? 'फ़ोटो की गुणवत्ता और पहचान का पूर्वावलोकन' : 'Image quality and detection preview'}
                 className="rounded-xl border border-line bg-surface p-4 grid gap-3 text-xs sm:text-sm"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold flex items-center gap-1.5">
                     <ScanEye size={16} />
-                    Photo quality &amp; vision pre-check
+                    {isHi ? 'फ़ोटो की गुणवत्ता और प्रारंभिक जाँच' : 'Photo quality & vision pre-check'}
                   </span>
                   <div className="flex items-center gap-2">
                     {analyzePreview.data?.qualityStatus && (
@@ -625,7 +631,11 @@ export default function Report() {
                             : '!bg-amber-100 !text-amber-900 dark:!bg-amber-900/60 dark:!text-amber-200')
                         }
                       >
-                        Quality: {analyzePreview.data.qualityStatus.toLowerCase()}
+                        {isHi
+                          ? 'गुणवत्ता · ' + (analyzePreview.data.qualityStatus === 'USABLE'
+                            ? 'उपयोग योग्य'
+                            : analyzePreview.data.qualityStatus === 'POOR' ? 'खराब' : 'जाँच आवश्यक')
+                          : 'Quality: ' + analyzePreview.data.qualityStatus.toLowerCase()}
                       </span>
                     )}
                     <Button
@@ -636,7 +646,7 @@ export default function Report() {
                       onClick={() => selectedFile && analyzePreview.mutate(selectedFile)}
                     >
                       <RefreshCw size={13} className={analyzePreview.isPending ? 'animate-spin' : ''} />
-                      {analyzePreview.isPending ? 'Checking…' : 'Retry analysis'}
+                      {isHi ? (analyzePreview.isPending ? 'जाँच जारी…' : 'फिर से जाँचें') : analyzePreview.isPending ? 'Checking…' : 'Retry analysis'}
                     </Button>
                   </div>
                 </div>
@@ -645,7 +655,7 @@ export default function Report() {
                   <div className="relative w-full max-w-md overflow-hidden rounded-lg border border-line bg-black/85">
                     <img
                       src={photoPreviewUrl}
-                      alt="Selected road damage preview"
+                      alt={isHi ? 'चुनी हुई सड़क क्षति की फ़ोटो' : 'Selected road damage preview'}
                       className="w-full max-h-64 object-contain"
                     />
                     {analyzePreview.data && analyzePreview.data.detections.length > 0 && (
@@ -682,19 +692,19 @@ export default function Report() {
                 )}
 
                 {analyzePreview.isPending && (
-                  <p className="text-muted">Running OpenCV image quality and reuse checks…</p>
+                  <p className="text-muted">{isHi ? 'OpenCV से गुणवत्ता और पुनः उपयोग की जाँच जारी है…' : 'Running OpenCV image quality and reuse checks…'}</p>
                 )}
 
                 {analyzePreview.isError && (
                   <div className="rounded-lg border border-amber-300 bg-amber-50/75 dark:border-amber-800 dark:bg-amber-950/35 p-3 text-xs grid gap-1">
                     <p className="font-medium flex items-center gap-1.5">
                       <AlertTriangle size={14} />
-                      {analyzePreview.error instanceof Error
+                      {isHi ? 'फ़ोटो की स्वचालित जाँच नहीं हो सकी।' : analyzePreview.error instanceof Error
                         ? analyzePreview.error.message
                         : 'Could not run automatic photo check.'}
                     </p>
                     <p className="text-muted">
-                      You can still submit your complaint manually or click Retry analysis.
+                      {isHi ? 'आप शिकायत दर्ज कर सकते हैं या फिर से विश्लेषण कर सकते हैं।' : 'You can still submit your complaint manually or click Retry analysis.'}
                     </p>
                   </div>
                 )}
@@ -705,16 +715,16 @@ export default function Report() {
                       <>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
                           <span>
-                            Resolution: {analyzePreview.data.width}×{analyzePreview.data.height}
+                            {isHi ? 'आकार' : 'Resolution:'} {analyzePreview.data.width}×{analyzePreview.data.height}
                           </span>
                           {analyzePreview.data.blurScore != null && (
-                            <span>Blur variance: {analyzePreview.data.blurScore.toFixed(1)}</span>
+                            <span>{isHi ? 'धुंधलापन' : 'Blur variance:'} {analyzePreview.data.blurScore.toFixed(1)}</span>
                           )}
                           {analyzePreview.data.brightness != null && (
-                            <span>Brightness: {analyzePreview.data.brightness.toFixed(0)}/255</span>
+                            <span>{isHi ? 'चमक' : 'Brightness:'} {analyzePreview.data.brightness.toFixed(0)}/255</span>
                           )}
                           {analyzePreview.data.contrast != null && (
-                            <span>Contrast: {analyzePreview.data.contrast.toFixed(1)}</span>
+                            <span>{isHi ? 'कंट्रास्ट' : 'Contrast:'} {analyzePreview.data.contrast.toFixed(1)}</span>
                           )}
                         </div>
                         {analyzePreview.data.recommendations.length > 0 && (
@@ -728,14 +738,14 @@ export default function Report() {
                     ) : (
                       <p className="text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                         <AlertTriangle size={14} />
-                        {analyzePreview.data.recommendations[0] ??
+                        {isHi ? 'फ़ोटो विश्लेषण उपलब्ध नहीं है। आप अपनी रिपोर्ट जमा कर सकते हैं।' : analyzePreview.data.recommendations[0] ??
                           'Vision service unavailable. Manual reporting remains active.'}
                       </p>
                     )}
 
                     <div className="rounded-md bg-card border border-line p-2.5 grid gap-1">
                       <span className="font-medium">
-                        Damage detection status: {analyzePreview.data.detectionStatus}
+                        {isHi ? 'क्षति पहचान स्थिति' : 'Damage detection status:'} {isHi && !analyzePreview.data.detectorLoaded ? 'अनुपलब्ध' : analyzePreview.data.detectionStatus}
                       </span>
                       {analyzePreview.data.detectorLoaded && analyzePreview.data.predictedCategory ? (
                         <p className="text-muted">
@@ -749,7 +759,7 @@ export default function Report() {
                         </p>
                       ) : (
                         <p className="text-muted">
-                          {analyzePreview.data.detectionMessage ??
+                          {isHi && !analyzePreview.data.detectorLoaded ? 'स्वचालित पहचान उपलब्ध नहीं है। ऊपर क्षति का प्रकार चुनें।' : analyzePreview.data.detectionMessage ??
                             'Detection unavailable. Select the road damage category manually above.'}
                         </p>
                       )}
@@ -763,7 +773,7 @@ export default function Report() {
                         />
                         <div className="grid gap-0.5">
                           <span className="font-semibold">
-                            Potential matching photo already exists in records
+                            {isHi ? 'रिकॉर्ड में मिलती-जुलती फ़ोटो है' : 'Potential matching photo already exists in records'}
                           </span>
                           <span className="text-muted">{analyzePreview.data.reuseReason}</span>
                         </div>
@@ -783,10 +793,10 @@ export default function Report() {
           </form>
           <section className="panel p-6 text-sm leading-relaxed text-muted">
             <Scene index={0} />
-            <h3 className="text-ink mt-4 mb-2 font-semibold text-base">Before you submit</h3>
-            Take photos from a safe place. Avoid faces and number plates. When a nearby match appears,
+            <h3 className="text-ink mt-4 mb-2 font-semibold text-base">{isHi ? 'जमा करने से पहले' : 'Before you submit'}</h3>
+            {isHi ? 'सुरक्षित स्थान से फ़ोटो लें। चेहरे और वाहन नंबर शामिल न करें। पास की शिकायत का समर्थन करें, अतिरिक्त प्रमाण दें या अलग क्षति दर्ज करें। सड़क, स्थान और तारीख सार्वजनिक हैं।' : <>Take photos from a safe place. Avoid faces and number plates. When a nearby match appears,
             support the existing report, attach extra photo evidence, or explicitly report a distinct defect.
-            Road names, locations and dates appear in public history.
+            Road names, locations and dates appear in public history.</>}
           </section>
         </div>
       )}

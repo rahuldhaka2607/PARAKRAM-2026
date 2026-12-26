@@ -10,6 +10,7 @@ const filterKeys = [
   'city',
   'category',
   'severity',
+  'inspection',
   'status',
   'recurrence',
   'from',

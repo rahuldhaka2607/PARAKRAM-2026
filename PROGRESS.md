@@ -1,6 +1,6 @@
 # RoadWatch AI development checklist
 
-**Status** · Phase 11.1 audit complete against [364080c](https://github.com/rahuldhaka2607/PARAKRAM-2026/commit/364080cba0ac45bd99c2f193c063647a8c693de2). The build and 23 Node/Python tests passed. Chromium passed 17 of 18 checks. See the [current audit](PHASE_11_AUDIT.md) for six high-priority findings, the [setup instructions](README.md) to run locally and the [Phase 10 handover](FINAL_HANDOVER.md) for the historical baseline. Phase 11.2 has not started.
+**Status** · Phase 11.2 final refinement complete. See the [release report](FINAL_RELEASE_REPORT.md) for 24 audit resolutions, [local setup](README.md) and [Phase 12 hosting](DEPLOYMENT.md). No public deployment has occurred.
 
 ## Completed
 
@@ -107,17 +107,19 @@
 - [x] Classified 34 features in [PHASE_11_AUDIT.md](PHASE_11_AUDIT.md) with 19 verified working and 15 partially working. Inspected 80 first viewports at 1440, 1366, 768 and 390 px plus three Hindi/dark captures.
 - [x] Recorded 24 findings (0 P0, 6 P1, 16 P2 including one test defect, 2 P3). This phase changed documentation only. No fixes, database reset or deployment.
 
+### Phase 11.2 · Final refinement
+
+- [x] Resolved all six P1 findings. Restricted review details, aligned recurrence cohorts, enforced warranty boundaries, restored older complaint tracking, prevented duplicate-only work and retained pending recurrence review.
+- [x] Addressed the 16 P2 and two P3 findings. See the [per-finding evidence](FINAL_RELEASE_REPORT.md#audit-decisions) for roles, receipts, notifications, PDF layout, dates, health, image reuse, support, demo chronology, Hindi, dashboard states, routing and mobile presentation.
+- [x] Verified the 18-day story and fresh role workflow with isolated records. Reviewed desktop, mobile, Hindi and dark layouts. Checked compiled production startup locally with vision unavailable.
+- [x] Prepared [deployment instructions](DEPLOYMENT.md). Phases 11.3 through 11.10 were consolidated into this release and cancelled.
+
 ## Pending
 
-### Future rehearsal & later enhancements (Awaiting further instructions)
+### Phase 12 · Awaiting deployment instructions
 
-- [ ] Verify the actual trusted proxy path, client rate limiting, durable private file storage and backup recovery before launch. Evaluate the optional detector separately if model weights become available.
-
-### Phases 11.2–12 · Proposed work awaiting instructions
-
-- [ ] **Phase 11.2** · Address public data exposure, the failing dashboard test, filtered recurrence rates, warranty boundaries, older complaint lookups and inconsistent duplicate and recurrence states.
-- [ ] **Phases 11.3–11.10** · See the [proposed sequence and acceptance checks](PHASE_11_AUDIT.md#recommended-refinement-plan).
-- [ ] **Phase 12:** Pending user prompt after GPT Codex refinement.
+- [ ] Select private staging infrastructure. Verify HTTPS, proxy trust and per-client throttling, PostgreSQL migration access, secrets, persistent private uploads, backups, recovery and first administrator access.
+- [ ] Rehearse on the target network and real mobile devices with GPS, QR and tiles. Preserve manual reporting when vision is unavailable. Keep the optional detector disabled until a model has been validated.
 
 ### Later analytics
 
@@ -183,11 +185,13 @@ Run relevant tests, type checks and builds. Exercise previous working flows, fix
 | Phase 11.1 | `npm ci`, `npm run setup`, `npm run build`, `npm run test` | Passed in Cloud on Linux, Node 24.22.3 and Python 3.12.14. **15/15** Node/PostgreSQL and **8/8** Python vision tests passed. |
 | Phase 11.1 | `npm run test:e2e` | **17/18** Chromium tests passed (2.8 min). [Phase 4 line 37](tests/e2e/phase-four.spec.ts#L37) matched two dashboard elements during navigation. A separate destination-specific browser check passed the map, critical report, reload and severity checks. The original suite exited 1. |
 | Phase 11.1 | `npm run dev:demo` | React, API, PostgreSQL, storage and FastAPI verified. Six synthetic reports, four open complaints, two verified repairs, zero confirmed recurrences, one pending inspection. Shared desktop Chromium rendered the dashboard. No hosted HTTP preview was available. |
+| Phase 11.2 | `npm run build`, then `npm run test` | Passed generation, TypeScript and Vite. All 17 Node/PostgreSQL and eight Python vision tests passed. PDF text extraction ran locally. |
+| Phase 11.2 | `npm run test:e2e` | Passed 19/19 Chromium tests in 4.5 minutes after correcting the initial three failures. The final language changes passed a web rebuild and 11/11 focused browser checks in 3.3 minutes. |
+| Phase 11.2 | Visual and startup checks | Nine pages at 1440 and 390 px plus the same nine in Hindi/dark at 390 px. All fit without horizontal overflow. Compiled production API with temporary live database applied eight migrations then zero. Verified health, demo denial, write origin and session cookie settings. |
 
 ## Known issues and risks
 
-- [Phase 11.1 defect register](PHASE_11_AUDIT.md#prioritized-defects) supersedes earlier readiness claims. A public passport response included synthetic review text and a filtered recurrence rate reached 200%. Resolve all six P1 findings before public release.
-- The full Chromium suite remains at 17/18 for this revision in Cloud. The 18/18 Phase 10 result is a historical run.
+- See [remaining hosting requirements](FINAL_RELEASE_REPORT.md#phase-12-requirements-and-limitations) before opening public access. Some technical language and exports remain in English.
 - The Cloud browser cannot reach OpenStreetMap tiles. The offline panel, site list and retry control were verified. Check online tiles on the presentation network before the demo.
 - This environment lacks a native Prisma download route. The pinned Prisma WebAssembly migration engine works here with Node 24.5+ and emits an experimental import warning.
 - Seed evidence uses labelled illustrations. Use locally supplied, non-identifying photos to demonstrate actual uploads.

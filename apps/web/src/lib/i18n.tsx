@@ -402,7 +402,104 @@ export function translateNotificationMessage(raw: string, lang: Language): strin
   return raw
 }
 
+// Only translate interface terms and generated event labels, never user narratives.
+const roadLabelsHi: Record<string, string> = {
+  'Critical severity': 'अत्यंत गंभीर',
+  'High severity': 'उच्च गंभीरता',
+  'Medium severity': 'मध्यम गंभीरता',
+  'Low severity': 'कम गंभीरता',
+  'Confirmed recurrence hotspot': 'पुष्ट पुनरावृत्ति का स्थान',
+  'Possible recurrence pending review': 'संभावित पुनरावृत्ति की समीक्षा लंबित',
+  'No confirmed recurrence': 'कोई पुष्ट पुनरावृत्ति नहीं',
+  'Very Early (0–30 days)': 'बहुत जल्दी (0–30 दिन)',
+  'Early (31–90 days)': 'जल्दी (31–90 दिन)',
+  'Moderate (91–180 days)': 'मध्यम (91–180 दिन)',
+  'Long-Term (>180 days)': 'दीर्घ अवधि (180 दिन से अधिक)',
+  'Baseline observation': 'प्रारंभिक अवलोकन',
+  'No pending inspection': 'कोई निरीक्षण लंबित नहीं',
+  'Good (85–100)': 'अच्छी (85–100)',
+  'Satisfactory (70–84)': 'संतोषजनक (70–84)',
+  'Needs Attention (50–69)': 'ध्यान आवश्यक (50–69)',
+  'Poor (30–49)': 'खराब (30–49)',
+  'Critical (0–29)': 'गंभीर (0–29)',
+  'Insufficient data': 'अपर्याप्त डेटा',
+  'Open / active complaint': 'सक्रिय शिकायत',
+  'Active + confirmed recurrence': 'सक्रिय और पुष्ट पुनरावृत्ति',
+  'Total complaints':'कुल शिकायतें','Unique defects':'अलग क्षतियाँ','Verified repairs':'सत्यापित मरम्मत',
+  'Confirmed recurrences':'पुष्ट पुनरावृत्तियाँ','Observed durability':'दर्ज अवधि',
+  'Demo seed':'डेमो डेटा','Current condition':'मौजूदा स्थिति','Approved repairs':'स्वीकृत मरम्मत',
+  'Confirmed recurring damage':'पुनः क्षति की पुष्टि','Complaints':'शिकायतें','Reports':'रिपोर्ट',
+  'Original damage':'मूल क्षति','Repair completion':'मरम्मत पूर्ण','Verification':'सत्यापन',
+  'New damage':'नई क्षति','Confirmed recurrence':'पुष्ट पुनरावृत्ति',
+  'All events':'सभी घटनाएँ','Repairs':'मरम्मत','Inspections & Recurrence':'निरीक्षण और पुनरावृत्ति',
+  'Roads':'सड़कें','Repairs submitted':'दर्ज मरम्मत','Total unique defects':'कुल अलग क्षतियाँ',
+  'Unresolved defects':'अनसुलझी क्षतियाँ','Recorded expenditure (₹)':'दर्ज खर्च (₹)',
+  'Citizen':'नागरिक','Municipal Officer':'नगर अधिकारी','Inspector':'निरीक्षक','Administrator':'प्रशासक',
+  'Reviewed':'समीक्षित','Assigned':'आवंटित','Supported':'समर्थित','Confirmed':'पुष्ट','Pending':'लंबित',
+  'CONFIRMED':'पुष्ट','PENDING':'लंबित','REJECTED':'अस्वीकृत','Duplicate':'दोहराव',
+  'Approved':'स्वीकृत','Rejected':'अस्वीकृत','Awaiting review':'समीक्षा लंबित','Pending review':'समीक्षा लंबित',
+  'Rework needed':'फिर से काम आवश्यक','In progress':'कार्य जारी','Inspected':'निरीक्षण पूर्ण','Unrelated':'असंबंधित',
+  'Initial road damage complaint':'सड़क क्षति की पहली शिकायत','Initial complaint rejected':'प्रारंभिक शिकायत अस्वीकृत',
+  'Municipal officer review recorded':'नगर अधिकारी की समीक्षा दर्ज','Complaint assigned to municipal officer':'नगर अधिकारी को शिकायत सौंपी गई',
+  'Contractor assigned for repair work':'मरम्मत के लिए ठेकेदार नियुक्त','Road repair work started':'मरम्मत शुरू हुई',
+  'Site inspection findings recorded':'स्थल निरीक्षण के निष्कर्ष दर्ज','Inspector approved repair completion claim':'निरीक्षक ने मरम्मत को स्वीकृति दी',
+  'Inspector rejected claim and requested rework':'निरीक्षक ने पुनः मरम्मत की माँग की',
+  'Additional citizen evidence attached':'नागरिक का अतिरिक्त प्रमाण संलग्न','Citizen supported existing report':'नागरिक ने शिकायत का समर्थन किया',
+  'Repair awaiting inspection review':'मरम्मत की समीक्षा लंबित','Possible recurring damage under review':'संभावित पुनरावृत्ति की समीक्षा जारी',
+  'Reported damage awaiting review':'क्षति की समीक्षा लंबित','HIGH':'उच्च','MEDIUM':'मध्यम','LOW':'कम','CRITICAL':'गंभीर',
+  'Repaired · Under observation': 'मरम्मत पूरी · निगरानी में', 'Rework required':'दोबारा कार्य आवश्यक',
+  'Repair assigned':'मरम्मत आवंटित','Repair in progress':'मरम्मत जारी','Confirmed unresolved damage':'पुष्ट क्षति का समाधान लंबित',
+  'MODERATE':'मध्यम',
+  'No complaints recorded':'कोई शिकायत दर्ज नहीं है',
+  'Unresolved defect severity':'अनसुलझी क्षति की गंभीरता','Confirmed recurrence history':'पुनरावृत्ति का इतिहास',
+  'Outstanding repair delays':'मरम्मत में देरी','Active defect density':'सक्रिय क्षति घनत्व','Verified inspection findings':'सत्यापित निरीक्षण परिणाम',
+  'Defect severity':'क्षति की गंभीरता','Recent repair proximity':'हाल की मरम्मत','Pending recurrence observations':'लंबित पुनरावृत्ति',
+  'Outstanding age & overdue inspections':'लंबित समय और निरीक्षण','Independent supporting reports':'स्वतंत्र समर्थन',
+  'Early recurrence alerts':'शीघ्र पुनरावृत्ति अलर्ट', 'Warranty review cases':'वारंटी समीक्षा के मामले',
+  'Overdue inspections':'विलंबित निरीक्षण','Repeatedly repaired sites':'बार-बार मरम्मत वाले स्थल',
+  'Unverified repair claims':'असत्यापित मरम्मत दावे','No prior confirmed recurrences.':'पहले कोई पुनरावृत्ति पुष्ट नहीं हुई।',
+  'No pending recurrence reviews.':'पुनरावृत्ति की समीक्षा लंबित नहीं है।',
+  'No unresolved defects currently active.':'कोई सक्रिय क्षति नहीं है।',
+  'No post-repair failure window triggered.':'मरम्मत के बाद क्षति का संकेत नहीं है।',
+  'No aging complaint backlog.':'लंबे समय से कोई शिकायत लंबित नहीं है।',
+  'Single-source or baseline reporting only.':'कोई स्वतंत्र समर्थन दर्ज नहीं है।',
+  'No unresolved defects remaining on this road segment.':'इस सड़क पर कोई अनसुलझी क्षति नहीं है।',
+  'No completed repair cycles yet (weight redistributed).':'अभी कोई मरम्मत चक्र पूरा नहीं हुआ। भार दूसरे कारकों में बँटा है।',
+  'No unresolved backlog or overdue inspections.':'कोई बकाया शिकायत या विलंबित निरीक्षण नहीं है।',
+  'No completed field inspections or repair verifications yet (weight redistributed).':'निरीक्षण या सत्यापन अभी पूरा नहीं हुआ। भार दूसरे कारकों में बँटा है।',
+  'ADEQUATE':'पर्याप्त','LIMITED':'सीमित','INSUFFICIENT':'अपर्याप्त',
+}
+function translateRoadLabel(text: string) {
+  if (Object.hasOwn(roadLabelsHi, text)) return roadLabelsHi[text]
+  // These are the fixed factor explanations produced by health-risk.ts.
+  // Retain the server's counts, severity and time intervals.
+  const severity = (level:string) => roadLabelsHi[level] ?? level
+  return text
+    .replace(/^(\d+) unresolved defect\(s\); highest severity is (\w+)\.$/, (_, count, level) => count+' अनसुलझी क्षतियाँ · अधिकतम गंभीरता '+severity(level))
+    .replace(/^Highest active severity is (\w+) \((\d+) open defect\(s\)\)\.$/, (_,level,count) => count+' सक्रिय क्षतियाँ · अधिकतम गंभीरता '+severity(level))
+    .replace(/^(\d+) confirmed recurrence.*?, (\d+) pending observation.*? across (\d+) approved repair.*$/, '$3 स्वीकृत मरम्मत · $1 पुष्ट पुनरावृत्तियाँ · $2 लंबित अवलोकन')
+    .replace(/^(\d+) unique unresolved defect.*? \((\d+) duplicate report.*$/, '$1 अलग अनसुलझी क्षतियाँ · $2 डुप्लिकेट रिपोर्ट हटाई गईं')
+    .replace(/^(\d+) completed inspection.*?, (\d+) approval verification.*?, (\d+) rejection.*$/, '$1 निरीक्षण पूरे · $2 स्वीकृतियाँ · $3 अस्वीकृतियाँ')
+    .replace(/^Oldest (?:unresolved|open) complaint is (\d+) day\(s\) old/, 'सबसे पुरानी लंबित शिकायत $1 दिन पुरानी है')
+    .replace(/(?: with |; )(\d+) (?:overdue inspection\(s\)|inspection\(s\) overdue)/,' · $1 विलंबित निरीक्षण')
+    .replace(/^All defects resolved, but (\d+) scheduled inspection.*$/, 'सभी क्षतियाँ ठीक हो गईं · $1 निरीक्षण विलंबित हैं।')
+    .replace(/^(\d+) inspection\(s\) past scheduled date\.$/, '$1 निरीक्षण विलंबित हैं।')
+    .replace(/^Pending observation reported (\d+) day.*$/, 'मरम्मत के $1 दिन बाद अवलोकन दर्ज हुआ। समीक्षा लंबित है।')
+    .replace(/^Recent approved repair completed (\d+) day.*$/, 'स्वीकृत मरम्मत $1 दिन पहले पूरी हुई। प्रारंभिक निगरानी जारी है।')
+    .replace(/^Latest approved repair completed (\d+) day.*$/, 'अंतिम स्वीकृत मरम्मत $1 दिन पहले हुई। कोई नया अवलोकन नहीं है।')
+    .replace(/^(\d+) unreviewed post-repair observation.*$/, 'मरम्मत के बाद $1 अवलोकन निरीक्षण के लिए लंबित हैं।')
+    .replace(/^(\d+) confirmed recurrence cycle.*$/, 'इस सड़क पर $1 चक्रों में पुनरावृत्ति पुष्ट हुई।')
+    .replace(/^(\d+) independent supporting endorsement.*$/, '$1 स्वतंत्र समर्थन या अलग रिपोर्ट दर्ज हैं।')
+    .replace('Repair completion evidence submitted','मरम्मत का प्रमाण दर्ज')
+    .replace('Subsequent repair completed','अगली मरम्मत पूरी')
+    .replace('Inspector confirmed recurring damage','निरीक्षक ने पुनरावृत्ति की पुष्टि की')
+    .replace('Possible recurrence observed','संभावित पुनरावृत्ति दर्ज')
+    .replace('Repair execution started','मरम्मत शुरू हुई')
+    .replace('days after Cycle','दिन बाद, चक्र').replace('Cycle #','चक्र #').replace(' repair)',' की मरम्मत)')
+}
+
 type I18nCtx = {
+  roadLabel: (text: string) => string
   lang: Language
   setLang: (next: Language) => void
   toggleLang: () => void
@@ -447,10 +544,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     setLang: (next) => setLangState(next),
     toggleLang: () => setLangState((prev) => (prev === 'en' ? 'hi' : 'en')),
     t: (key) => messages[key][lang],
+    roadLabel: (text) => (lang === 'hi' ? translateRoadLabel(text) : text),
     statusLabel: (s) => (lang === 'hi' ? workLabelsHi[s] : workLabelsEn[s]),
     repairClaimLabel: (s) => (lang === 'hi' ? repairClaimLabelsHi[s] : s.toLowerCase()),
     severityLabel: (s) => (lang === 'hi' ? severityHi[s] : severityEn[s]),
-    categoryLabel: (c) => (lang === 'hi' ? categoriesHi[c] ?? c : c),
+    categoryLabel: (c) => (lang === 'hi' ? (categoriesHi[c] ?? c) : c),
     recurrenceLabel: (r) => (lang === 'hi' ? recurrenceStatusHi[r] : recurrenceStatusEn[r]),
     roleLabel: (r) => (lang === 'hi' ? rolesHi[r] : rolesEn[r]),
     citizenOutcomeLabel: (o) => (lang === 'hi' ? citizenOutcomeHi[o] : citizenOutcomeEn[o]),
@@ -466,7 +564,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
               : b === 'LONG_TERM'
                 ? 'Long-Term Recurrence'
                 : 'Baseline',
-    healthBandLabel: (lbl) => (lang === 'hi' ? healthBandHi[lbl] ?? lbl : lbl),
+    healthBandLabel: (lbl) => (lang === 'hi' ? (healthBandHi[lbl] ?? lbl) : lbl),
     notificationCatLabel: (c) => notificationCatLabels[c][lang],
     workTitleLabel: (role) => {
       if (role === 'ADMINISTRATOR') return messages.nav_all_complaints[lang]

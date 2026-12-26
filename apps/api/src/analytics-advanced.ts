@@ -6,7 +6,7 @@ import type {
 } from '@roadwatch/contracts'
 import type { Config } from './config.js'
 import type { PrismaClient } from './generated/client.js'
-import { computeMedian, loadFilteredWorkspace } from './analytics.js'
+import { dateBounds, computeMedian, loadFilteredWorkspace } from './analytics.js'
 import { computeRepairExpenditureStats, MS_PER_DAY, MS_PER_HOUR } from './recurrence.js'
 
 const istMonthDay = new Intl.DateTimeFormat('en-CA', {
@@ -41,8 +41,11 @@ export async function buildAnalyticsOverviewPayload(
   const pendingRepairs = allRepairs.filter((r) => r.status === 'SUBMITTED')
   const rejectedRepairs = allRepairs.filter((r) => r.status === 'REJECTED')
 
-  const confirmedCycles = allCycles.filter((c) => c.recurrenceCount === 1 && c.elapsedDays !== null)
-  const cyclesUnderObservation = allCycles.filter(
+  // Rates follow repair completion cohorts. Monthly events follow observation dates.
+  const eligibleIds = new Set(approvedRepairs.map((r) => r.id))
+  const cohort = allCycles.filter((c) => eligibleIds.has(c.repairId))
+  const confirmedCycles = cohort.filter((c) => c.recurrenceCount === 1 && c.elapsedDays !== null)
+  const cyclesUnderObservation = cohort.filter(
     (c) => c.status === 'UNDER_OBSERVATION' || c.status === 'PENDING_OBSERVATION',
   ).length
   const eligibleCycles = approvedRepairs.length
@@ -50,9 +53,7 @@ export async function buildAnalyticsOverviewPayload(
   const medianDurabilityDays = computeMedian(confirmedCycles.map((c) => c.elapsedDays!))
   const medianDurabilityHours =
     medianDurabilityDays !== null && medianDurabilityDays < 1
-      ? computeMedian(
-          confirmedCycles.map((c) => c.elapsedHours ?? (c.elapsedDays ?? 0) * 24),
-        )
+      ? computeMedian(confirmedCycles.map((c) => c.elapsedHours ?? (c.elapsedDays ?? 0) * 24))
       : null
 
   const observedRecurrenceRatePct =
@@ -104,8 +105,12 @@ export async function buildAnalyticsOverviewPayload(
     b.expenditureInr += r.expenditureInr ?? 0
     if (r.status === 'APPROVED') b.approvedRepairs += 1
   }
-  for (const c of confirmedCycles) {
-    if (c.firstObservedAt) ensureBucket(new Date(c.firstObservedAt)).confirmedRecurrences += 1
+  const { fromDate, toDate } = dateBounds(rawFilters)
+  for (const c of allCycles) {
+    if (!c.firstObservedAt) continue
+    const observed = new Date(c.firstObservedAt)
+    if ((fromDate && observed < fromDate) || (toDate && observed > toDate)) continue
+    ensureBucket(observed).confirmedRecurrences += 1
   }
   const monthlyTrends = [...trendMap.values()].sort((a, b) => a.period.localeCompare(b.period))
 
@@ -266,7 +271,7 @@ export async function buildAnalyticsOverviewPayload(
             city: e.city,
             category: def?.category ?? 'Road defect',
             severity: (def?.severity ?? e.severity) as Severity,
-            inspectorName: ins.inspector.name,
+            inspectorName: includeContractors ? ins.inspector.name : 'Assigned inspector',
             scheduledAt: ins.scheduledAt.toISOString(),
             overdueDays,
             overdueHours,
@@ -362,7 +367,8 @@ export async function buildAnalyticsOverviewPayload(
       }
       const avgCompletionHours = completionDurationsHours.length
         ? Math.round(
-            (completionDurationsHours.reduce((a, b) => a + b, 0) / completionDurationsHours.length) *
+            (completionDurationsHours.reduce((a, b) => a + b, 0) /
+              completionDurationsHours.length) *
               10,
           ) / 10
         : null

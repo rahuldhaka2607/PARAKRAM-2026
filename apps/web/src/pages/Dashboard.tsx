@@ -166,7 +166,7 @@ export default function Dashboard() {
       icon: ClipboardCheck,
       value: (data?.pendingInspections ?? 0).toLocaleString('en-IN'),
       colour: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
-      to: isStaff ? withFilters('/my-reports', filters) : withFilters('/live-map', filters, { status: 'ACTIVE' }),
+      to: withFilters('/live-map', filters, { inspection: 'PENDING' }),
     },
   ]
 
@@ -188,7 +188,7 @@ export default function Dashboard() {
           indianDate.format(new Date())
         }
       >
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:flex-wrap gap-2 items-center max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs max-sm:[&_a]:h-10">
           <Button variant="outline" size="sm" asChild>
             <a href={exportCsvUrl} download>
               <Download size={15} />
@@ -244,7 +244,7 @@ export default function Dashboard() {
                   to={to}
                   key={name}
                   className={
-                    'panel flex justify-between items-start gap-2 p-4 sm:p-5 hover:border-blue-400 hover:-translate-y-0.5 transition ' +
+                    'panel min-w-0 flex justify-between items-start gap-1 sm:gap-2 p-3 sm:p-5 hover:border-blue-400 hover:-translate-y-0.5 transition ' +
                     accent
                   }
                 >
@@ -292,10 +292,11 @@ export default function Dashboard() {
           </div>
 
           <div className="grid xl:grid-cols-[1.35fr_1fr] gap-5 items-start min-w-0">
-            <DashboardMap sites={sites} filters={filters} />
+            {sitesQuery.isError ? <Failure retry={sitesQuery.refetch} /> : sitesQuery.isPending ?
+              <Loading /> : <DashboardMap sites={sites} filters={filters} />}
 
             <div className="grid gap-5">
-              <section className="panel flex flex-col">
+              <section className={'panel flex flex-col ' + (recurrenceSites.length ? 'border-amber-400 dark:border-amber-600' : '')}>
                 <div className="panel-head border-b border-line">
                   <h3 className="flex items-center gap-2">
                     <ShieldAlert size={17} className="text-critical" />
@@ -305,10 +306,12 @@ export default function Dashboard() {
                     to={withFilters('/live-map', filters, { recurrence: 'ANY' })}
                     className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                   >
-                    Hotspots <ArrowUpRight size={15} />
+                    {lang === 'hi' ? 'प्रभावित स्थल' : 'Hotspots'} <ArrowUpRight size={15} />
                   </Link>
                 </div>
-                {recurrenceSites.length ? (
+                {sitesQuery.isError ? (
+                  <p className="p-4 text-sm text-muted">{lang === 'hi' ? 'सड़क डेटा उपलब्ध नहीं है' : 'Site data unavailable. Retry the map to reload alerts.'}</p>
+                ) : sitesQuery.isPending ? <Loading /> : recurrenceSites.length ? (
                   <ul className="divide-y divide-line">
                     {recurrenceSites.slice(0, 4).map((site) => {
                       const confirmed = (site.confirmedRecurrences ?? 0) > 0
@@ -351,7 +354,7 @@ export default function Dashboard() {
                   </ul>
                 ) : (
                   <div className="p-4 text-xs sm:text-sm text-muted flex items-center justify-between gap-3">
-                    <span>No active recurrence alerts in the selected filter scope.</span>
+                    <span>{lang === 'hi' ? 'चुने हुए क्षेत्र में कोई सक्रिय अलर्ट नहीं है।' : 'No active recurrence alerts in the selected filter scope.'}</span>
                     <Link to="/demo" className="text-link font-medium shrink-0 hover:underline">
                       18-day demo →
                     </Link>
@@ -474,11 +477,13 @@ export default function Dashboard() {
               )}
             </section>
 
+            {analytics.isError && <Failure retry={analytics.refetch} />}
+            {analytics.isPending && <Loading />}
             {analytics.data && (
               <>
                 <section className="panel p-4 sm:p-5 grid gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold tracking-tight">Road health distribution</h3>
+                    <h3 className="text-base font-semibold tracking-tight">{lang === 'hi' ? 'सड़क स्वास्थ्य वितरण' : 'Road health distribution'}</h3>
                     <span className="text-xs text-muted">
                       Prototype report-based indicator · {analytics.data.overview.scoredRoads}/
                       {analytics.data.overview.totalRoads} scored
@@ -492,7 +497,7 @@ export default function Dashboard() {
                 <section className="panel p-4 sm:p-5 grid gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold tracking-tight">
-                      Damage category distribution
+                      {lang === 'hi' ? 'क्षति की श्रेणियाँ' : 'Damage category distribution'}
                     </h3>
                     <span className="text-xs text-muted">
                       Denominator: {analytics.data.overview.uniqueDefects} unique defect(s)
@@ -514,7 +519,7 @@ export default function Dashboard() {
                 <section className="panel p-4 sm:p-5 grid gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold tracking-tight">
-                      Location-wise recorded expenditure
+                      {lang === 'hi' ? 'क्षेत्रवार दर्ज व्यय' : 'Location-wise recorded expenditure'}
                     </h3>
                     <span className="text-xs text-muted">
                       Total {formatInr(analytics.data.overview.totalRecordedExpenditureInr)} (
@@ -526,18 +531,18 @@ export default function Dashboard() {
                       <ExpenditureChart data={analytics.data.cityExpenditure} />
                     </Suspense>
                   ) : (
-                    <p className="text-xs text-muted">No recorded expenditure in current scope.</p>
+                    <p className="text-xs text-muted">{lang === 'hi' ? 'कोई दर्ज व्यय नहीं है।' : 'No recorded expenditure in current scope.'}</p>
                   )}
                 </section>
 
                 <section className="panel flex flex-col">
                   <div className="panel-head border-b border-line">
-                    <h3>Frequently repaired &amp; overdue roads</h3>
+                    <h3>{lang === 'hi' ? 'बार-बार मरम्मत और विलंबित निरीक्षण' : 'Frequently repaired & overdue roads'}</h3>
                     <Link
                       to={withFilters('/live-map', filters)}
                       className="inline-flex items-center gap-1 text-link font-medium text-[13px]"
                     >
-                      Map health view
+                      {lang === 'hi' ? 'सड़क स्वास्थ्य नक्शा' : 'Map health view'}
                       <ArrowUpRight size={15} />
                     </Link>
                   </div>
@@ -573,7 +578,7 @@ export default function Dashboard() {
                     ))}
                     {!analytics.data.frequentRoads.length && !analytics.data.overdueInspections.length && (
                       <p className="text-xs text-muted">
-                        No frequent repairs or overdue inspections in this filter scope.
+                        {lang === 'hi' ? 'इस क्षेत्र में बार-बार मरम्मत या विलंबित निरीक्षण नहीं हैं।' : 'No frequent repairs or overdue inspections in this filter scope.'}
                       </p>
                     )}
                   </div>
@@ -585,7 +590,7 @@ export default function Dashboard() {
               <div className="panel-head border-b border-line">
                 <h3 className="flex items-center gap-2">
                   <Activity size={17} className="text-link" />
-                  Recent activity
+                  {lang === 'hi' ? 'हाल की गतिविधि' : 'Recent activity'}
                 </h3>
               </div>
               {activity.length ? (
@@ -631,7 +636,7 @@ export default function Dashboard() {
 
             <section className="panel flex flex-col">
               <div className="panel-head border-b border-line">
-                <h3>Recent reports &amp; status breakdown</h3>
+                <h3>{lang === 'hi' ? 'हाल की रिपोर्ट और स्थिति' : 'Recent reports & status breakdown'}</h3>
                 <Link
                   to={withFilters('/my-reports', filters)}
                   className="inline-flex items-center gap-1 text-link font-medium text-[13px]"

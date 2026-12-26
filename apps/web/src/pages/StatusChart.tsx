@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n'
 import {
   Bar,
   BarChart,
@@ -38,6 +39,7 @@ export function RecurrenceTrendsChart({
     approvedRepairs: number
   }[]
 }) {
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
@@ -46,10 +48,10 @@ export function RecurrenceTrendsChart({
         <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
         <Tooltip contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="reports" name="Reports" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} {...chartAnim()} />
+        <Bar dataKey="reports" name={roadLabel('Reports')} fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={32} {...chartAnim()} />
         <Bar
           dataKey="confirmedRecurrences"
-          name="Confirmed recurrences"
+          name={roadLabel('Confirmed recurrences')}
           fill="#dc2626"
           radius={[4, 4, 0, 0]}
           maxBarSize={32}
@@ -57,7 +59,7 @@ export function RecurrenceTrendsChart({
         />
         <Bar
           dataKey="approvedRepairs"
-          name="Verified repairs"
+          name={roadLabel('Verified repairs')}
           fill="#16a34a"
           radius={[4, 4, 0, 0]}
           maxBarSize={32}
@@ -80,6 +82,7 @@ export function MonthlyComplaintRepairChart({
     confirmedRecurrences: number
   }[]
 }) {
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -10 }}>
@@ -90,7 +93,7 @@ export function MonthlyComplaintRepairChart({
         <Legend wrapperStyle={{ fontSize: 12 }} />
         <Bar
           dataKey="complaints"
-          name="Complaints"
+          name={roadLabel('Complaints')}
           fill="#2563eb"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
@@ -98,7 +101,7 @@ export function MonthlyComplaintRepairChart({
         />
         <Bar
           dataKey="repairsSubmitted"
-          name="Repairs submitted"
+          name={roadLabel('Repairs submitted')}
           fill="#7c3aed"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
@@ -106,7 +109,7 @@ export function MonthlyComplaintRepairChart({
         />
         <Bar
           dataKey="approvedRepairs"
-          name="Approved repairs"
+          name={roadLabel('Approved repairs')}
           fill="#16a34a"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
@@ -114,7 +117,7 @@ export function MonthlyComplaintRepairChart({
         />
         <Bar
           dataKey="confirmedRecurrences"
-          name="Confirmed recurrences"
+          name={roadLabel('Confirmed recurrences')}
           fill="#dc2626"
           radius={[4, 4, 0, 0]}
           maxBarSize={26}
@@ -135,6 +138,7 @@ export function RepairCompletionChart({
     SUBMITTED: '#d97706',
     REJECTED: '#dc2626',
   }
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={210}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
@@ -148,7 +152,7 @@ export function RepairCompletionChart({
             'Repairs',
           ]}
         />
-        <Bar dataKey="count" name="Repairs" radius={[5, 5, 0, 0]} maxBarSize={56} {...chartAnim()}>
+        <Bar dataKey="count" name={roadLabel('Repairs')} radius={[5, 5, 0, 0]} maxBarSize={56} {...chartAnim()}>
           {data.map((entry) => (
             <Cell key={entry.status} fill={colors[entry.status] ?? '#2563eb'} />
           ))}
@@ -163,6 +167,7 @@ export function CategoryDistributionChart({
 }: {
   data: { category: string; count: number; openCount: number }[]
 }) {
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
@@ -171,8 +176,8 @@ export function CategoryDistributionChart({
         <YAxis allowDecimals={false} fontSize={12} stroke="var(--muted)" />
         <Tooltip contentStyle={tooltipStyle} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="count" name="Total unique defects" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
-        <Bar dataKey="openCount" name="Unresolved defects" fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
+        <Bar dataKey="count" name={roadLabel('Total unique defects')} fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
+        <Bar dataKey="openCount" name={roadLabel('Unresolved defects')} fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={36} {...chartAnim()} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -191,6 +196,7 @@ export function HealthDistributionChart({
     Critical: '#dc2626',
     'Insufficient data': '#64748b',
   }
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: -12 }}>
@@ -204,7 +210,7 @@ export function HealthDistributionChart({
             `${item?.payload?.band} (${item?.payload?.range})`,
           ]}
         />
-        <Bar dataKey="count" name="Roads" radius={[4, 4, 0, 0]} maxBarSize={42} {...chartAnim()}>
+        <Bar dataKey="count" name={roadLabel('Roads')} radius={[4, 4, 0, 0]} maxBarSize={42} {...chartAnim()}>
           {data.map((entry) => (
             <Cell key={entry.band} fill={bandColor[entry.band] ?? '#2563eb'} />
           ))}
@@ -219,6 +225,7 @@ export function ExpenditureChart({
 }: {
   data: { city: string; expenditureInr: number; repairsWithCost: number }[]
 }) {
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
@@ -238,7 +245,7 @@ export function ExpenditureChart({
         />
         <Bar
           dataKey="expenditureInr"
-          name="Recorded expenditure (₹)"
+          name={roadLabel('Recorded expenditure (₹)')}
           fill="#0d9488"
           radius={[4, 4, 0, 0]}
           maxBarSize={44}
@@ -250,12 +257,13 @@ export function ExpenditureChart({
 }
 
 export default function StatusChart({ total, pending }: { total: number; pending: number }) {
+  const {roadLabel} = useI18n()
   return (
     <ResponsiveContainer width="100%" height={180}>
       <BarChart
         data={[
-          { status: 'Pending', reports: pending },
-          { status: 'Reviewed', reports: Math.max(0, total - pending) },
+          { status: roadLabel('Pending'), reports: pending },
+          { status: roadLabel('Reviewed'), reports: Math.max(0, total - pending) },
         ]}
         margin={{ right: 24, bottom: 10 }}
       >

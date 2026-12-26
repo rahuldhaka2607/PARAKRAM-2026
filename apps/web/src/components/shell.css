@@ -109,6 +109,11 @@
 .mobile-brand {
   display: none;
 }
+.search-trigger span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .search-trigger {
   display: flex;
   align-items: center;
@@ -208,7 +213,7 @@
     width: min(34vw, 280px);
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 950px) {
   .search-trigger kbd {
     display: none;
   }

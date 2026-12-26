@@ -38,6 +38,7 @@ function App() {
   const { pathname } = useLocation()
   useEffect(() => {
     const title =
+      (/^\/roads\/[^/]+\/?$/.test(pathname) ? 'Digital Road Passport' : undefined) ??
       pages.find((p) => p.path === pathname)?.title ??
       { '/': 'Every Repair Has a History.', '/login': 'Log in', '/register': 'Register' }[
         pathname

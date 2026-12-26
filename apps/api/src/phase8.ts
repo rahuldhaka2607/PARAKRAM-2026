@@ -12,11 +12,13 @@ import type {
   PublicTrackResponse,
 } from '@roadwatch/contracts'
 import type { PrismaClient } from './generated/client.js'
-import { visibleCases, type Protect } from './auth.js'
+import { notificationCategories } from '@roadwatch/contracts'
+import { notificationTarget, visibleCases, type Protect } from './auth.js'
 import type { Config } from './config.js'
 import { ensure } from './http.js'
 import { computeRoadHealthBreakdown, healthWeightsFromConfig } from './health-risk.js'
 import {
+  inWarrantyWindow,
   addWarrantyMonths,
   analyzeSiteMemory,
   MS_PER_DAY,
@@ -84,7 +86,13 @@ export function installPhase8(
   // Feature 3: Notification Centre (unread count, mark one/all read, categories, follow-up & warranty reminders)
   app.get(
     '/api/notifications/centre',
-    protect([], async (_req, res, user) => {
+    protect([], async (req, res, user) => {
+      const page = z.coerce.number().int().min(1).max(1000000).default(1).parse(req.query.page)
+      const category = z
+        .union([notificationCategories, z.literal('ALL'), z.literal('UNREAD')])
+        .default('ALL')
+        .parse(req.query.filter)
+      const limit = 50
       const now = new Date()
       const soonCutoff = new Date(now.getTime() + 7 * MS_PER_DAY)
       const scope = visibleCases(user)
@@ -92,9 +100,14 @@ export function installPhase8(
 
       const [rows, unreadCount, pendingInspections] = await Promise.all([
         db.notification.findMany({
-          where: { dataset, userId: user.id },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
+          where: {
+            dataset,
+            userId: user.id,
+            ...(category === 'UNREAD' ? { readAt: null } : category === 'ALL' ? {} : { category }),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit + 1,
           select: {
             id: true,
             message: true,
@@ -133,7 +146,11 @@ export function installPhase8(
       const warrantyReminders: NotificationCentreData['warrantyReminders'] = []
       if (isStaff) {
         const segs = await db.roadSegment.findMany({
-          where: { dataset, defects: { some: scope }, repairs: { some: { warrantyExpiresAt: { not: null } } } },
+          where: {
+            dataset,
+            defects: { some: scope },
+            repairs: { some: { warrantyExpiresAt: { not: null } } },
+          },
           select: {
             id: true,
             origin: true,
@@ -143,7 +160,17 @@ export function installPhase8(
             direction: true,
             latitude: true,
             longitude: true,
-            defects: { where: { dataset, ...scope }, select: { id: true, origin: true, category: true, status: true, createdAt: true, contractor: true } },
+            defects: {
+              where: { dataset, ...scope },
+              select: {
+                id: true,
+                origin: true,
+                category: true,
+                status: true,
+                createdAt: true,
+                contractor: true,
+              },
+            },
             reports: {
               where: { dataset, defect: scope },
               orderBy: { observedAt: 'asc' },
@@ -187,7 +214,13 @@ export function installPhase8(
                 contractor: true,
                 images: { select: { id: true } },
                 verifications: {
-                  select: { reviewerId: true, role: true, decision: true, notes: true, createdAt: true },
+                  select: {
+                    reviewerId: true,
+                    role: true,
+                    decision: true,
+                    notes: true,
+                    createdAt: true,
+                  },
                 },
               },
             },
@@ -225,19 +258,22 @@ export function installPhase8(
 
       const payload: NotificationCentreData = {
         unreadCount,
-        items: rows.map((r) => ({
+        hasMore: rows.length > limit,
+        items: rows.slice(0, limit).map((r) => ({
           id: r.id,
           message: r.message,
           category: inferNotificationCategory(r.message, r.category),
-          actionUrl:
+          actionUrl: notificationTarget(
+            user.role,
             r.actionUrl ??
-            (r.category === 'WARRANTY_REVIEW' || r.category === 'RECURRENCE_ALERT'
-              ? '/accountability'
-              : r.category === 'FOLLOW_UP_REMINDER' || r.category === 'INSPECTION_RESULT'
-                ? '/inspections'
-                : r.defectId
-                  ? '/my-reports'
-                  : null),
+              (r.category === 'WARRANTY_REVIEW' || r.category === 'RECURRENCE_ALERT'
+                ? '/accountability'
+                : r.category === 'FOLLOW_UP_REMINDER' || r.category === 'INSPECTION_RESULT'
+                  ? '/inspections'
+                  : r.defectId
+                    ? '/my-reports'
+                    : null),
+          ),
           defectId: r.defectId,
           readAt: r.readAt?.toISOString() ?? null,
           createdAt: r.createdAt.toISOString(),
@@ -293,10 +329,33 @@ export function installPhase8(
     const cleanToken = q.replace(/^(rw-case-|rw-road-|rw-|rpt-)/i, '').toLowerCase()
     const isUuid = z.uuid().safeParse(q).success
 
-    const candidateDefects = await db.defect.findMany({
-      where: publicWhere,
-      orderBy: { updatedAt: 'desc' },
-      take: q ? 80 : 6,
+    // PostgreSQL UUID fields need a text cast for the printed suffix codes.
+    const code = /^[a-f0-9-]{4,36}$/i.test(cleanToken)
+    const ids = !isUuid && code ? await db.$queryRaw<{id: string}[]>`
+      SELECT d.id FROM "Defect" d
+      WHERE d.dataset::text = ${dataset} AND (
+        strpos(d.id::text, ${cleanToken}) > 0 OR strpos(d."siteId"::text, ${cleanToken}) > 0 OR
+        EXISTS (SELECT 1 FROM "Report" r WHERE r."defectId" = d.id AND strpos(r.id::text, ${cleanToken}) > 0)
+      )
+    ` : []
+    const contains = { contains: q, mode: 'insensitive' as const }
+    const sliced = await db.defect.findMany({
+      where: {
+        ...publicWhere,
+        OR: !q
+          ? undefined
+          : isUuid
+            ? [{ id: q }, { siteId: q }, { reports: { some: { id: q } } }]
+            : [
+                { id: { in: ids.map((row) => row.id) } },
+                { site: { road: contains } },
+                { site: { city: contains } },
+                { site: { landmark: contains } },
+                { category: contains },
+              ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: q ? 12 : 6,
       select: {
         id: true,
         category: true,
@@ -308,7 +367,11 @@ export function installPhase8(
         contractor: { select: { name: true } },
         reports: {
           orderBy: { observedAt: 'asc' },
-          select: { id: true, observedAt: true, status: true },
+          select: { id: true, observedAt: true, status: true, recurrenceStatus: true },
+        },
+        repairs: {
+          orderBy: { completedAt: 'desc' },
+          select: { id: true, completedAt: true, status: true, expenditureInr: true },
         },
         site: {
           select: {
@@ -325,40 +388,12 @@ export function installPhase8(
       },
     })
 
-    const matchedDefects = q
-      ? candidateDefects.filter((d) => {
-          if (isUuid) {
-            return (
-              d.id.toLowerCase() === q.toLowerCase() ||
-              d.site.id.toLowerCase() === q.toLowerCase() ||
-              d.reports.some((r) => r.id.toLowerCase() === q.toLowerCase())
-            )
-          }
-          const haystack = [
-            d.id,
-            `rw-case-${d.id.slice(-8)}`,
-            d.site.id,
-            `rw-${d.site.id.slice(-8)}`,
-            d.site.road,
-            d.site.city,
-            d.site.landmark ?? '',
-            d.category,
-            ...d.reports.map((r) => r.id),
-          ]
-            .join(' ')
-            .toLowerCase()
-          return haystack.includes(q.toLowerCase()) || (cleanToken.length >= 4 && haystack.includes(cleanToken))
-        })
-      : candidateDefects
-
-    const sliced = matchedDefects.slice(0, 12)
     const siteIds = [...new Set(sliced.map((d) => d.site.id))]
     const siteMemoryMap = new Map<
       string,
       {
         cycles: ReturnType<typeof analyzeSiteMemory>['cycles']
         health: ReturnType<typeof computeRoadHealthBreakdown>
-        summary: ReturnType<typeof analyzeSiteMemory>['summary']
         timeline: ReturnType<typeof analyzeSiteMemory>['timeline']
       }
     >()
@@ -501,23 +536,30 @@ export function installPhase8(
           pendingRecurrences: pendRec,
           earlyConfirmedRecurrences: earlyConf,
         })
-        siteMemoryMap.set(seg.id, { cycles: mem.cycles, health, summary: mem.summary, timeline: mem.timeline })
+        siteMemoryMap.set(seg.id, { cycles: mem.cycles, health, timeline: mem.timeline })
       }
     }
 
     const results: PublicTrackItem[] = sliced.map((d) => {
       const mem = siteMemoryMap.get(d.site.id)
-      const defectCycles = mem?.cycles ?? []
-      const warrantyRequired = (mem?.cycles ?? []).some((c) => c.warrantyReviewRequired)
-      const firstCycWithObs = (mem?.cycles ?? []).find((c) => c.recurrenceCount === 1 && c.durationLabel)
+      const repairIds = new Set(d.repairs.map((r) => r.id))
+      const reportIds = new Set(d.reports.map((r) => r.id))
+      const defectCycles = (mem?.cycles ?? []).filter(
+        (c) =>
+          repairIds.has(c.repairId) || (c.confirmedReportId && reportIds.has(c.confirmedReportId)),
+      )
+      const warrantyRequired = defectCycles.some((c) => c.warrantyReviewRequired)
+      const firstCycWithObs = defectCycles.find((c) => c.recurrenceCount === 1 && c.durationLabel)
       const durLabel = firstCycWithObs
         ? firstCycWithObs.durationLabel
-        : (mem?.summary.cyclesUnderObservation ?? 0) > 0
+        : defectCycles.some(
+              (c) => c.status === 'UNDER_OBSERVATION' || c.status === 'PENDING_OBSERVATION',
+            )
           ? 'Under observation'
           : null
 
       const defectMilestones = (mem?.timeline ?? [])
-        .filter((ev) => !ev.defectId || ev.defectId === d.id)
+        .filter((ev) => ev.defectId === d.id)
         .slice(0, 8)
         .map((ev) => ({
           time: ev.time,
@@ -543,13 +585,17 @@ export function installPhase8(
         reportedAt: (d.reports[0]?.observedAt ?? d.createdAt).toISOString(),
         updatedAt: d.updatedAt.toISOString(),
         contractorName: d.contractor?.name ?? null,
-        approvedRepairs: mem?.summary.approvedRepairCount ?? 0,
-        latestRepairAt:
-          defectCycles.length > 0 ? defectCycles[defectCycles.length - 1].completedAt : null,
-        latestRepairStatus: mem && mem.cycles.length > 0 ? 'APPROVED' : null,
-        recordedExpenditureInr: mem?.summary.recordedExpenditureInr ?? 0,
-        confirmedRecurrence: (mem?.summary.confirmedRecurringCount ?? 0) > 0,
-        pendingRecurrence: (mem?.summary.pendingRecurrenceCount ?? 0) > 0,
+        approvedRepairs: d.repairs.filter((r) => r.status === 'APPROVED').length,
+        latestRepairAt: d.repairs[0]?.completedAt.toISOString() ?? null,
+        latestRepairStatus: d.repairs[0]?.status ?? null,
+        recordedExpenditureInr: d.repairs.reduce((sum, r) => sum + (r.expenditureInr ?? 0), 0),
+        confirmedRecurrence: Boolean(firstCycWithObs),
+        pendingRecurrence: d.reports.some(
+          (r) =>
+            r.recurrenceStatus === 'PENDING_REVIEW' &&
+            r.status !== 'DUPLICATE' &&
+            r.status !== 'REJECTED',
+        ),
         observedDurabilityLabel: durLabel,
         warrantyReviewRequired: warrantyRequired,
         warrantyNotice: warrantyRequired ? POTENTIAL_WARRANTY_REVIEW_NOTICE : null,
@@ -704,9 +750,17 @@ export function installPhase8(
 
     const [site, def1, rep1, repair, def2, rep2, syncLog] = await Promise.all([
       db.roadSegment.findFirst({ where: { id: DEMO_SITE_ID, dataset } }),
-      db.defect.findFirst({ where: { id: DEMO_DEFECT_1_ID, dataset } }),
+      db.defect.findFirst({
+        where: { id: DEMO_DEFECT_1_ID, dataset },
+        include: {
+          logs: { where: { action: 'ASSIGN_CONTRACTOR' }, orderBy: { createdAt: 'asc' }, take: 1 },
+        },
+      }),
       db.report.findFirst({ where: { id: DEMO_REPORT_1_ID, dataset } }),
-      db.repair.findFirst({ where: { id: DEMO_REPAIR_ID, dataset } }),
+      db.repair.findFirst({
+        where: { id: DEMO_REPAIR_ID, dataset },
+        include: { verifications: { where: { role: 'INSPECTOR', decision: 'APPROVE' }, take: 1 } },
+      }),
       db.defect.findFirst({ where: { id: DEMO_DEFECT_2_ID, dataset } }),
       db.report.findFirst({ where: { id: DEMO_REPORT_2_ID, dataset } }),
       db.activityLog.findFirst({
@@ -740,12 +794,13 @@ export function installPhase8(
         title: 'Officer assigns contractor',
         description: 'Municipal officer assigns Hindon Paving (Demo) for carriageway restoration.',
         done: stepDone[1],
-        timestamp: stepDone[1] ? (def1?.updatedAt.toISOString() ?? null) : null,
+        timestamp: stepDone[1] ? (def1?.logs[0]?.createdAt.toISOString() ?? null) : null,
       },
       {
         step: 3,
         title: 'Repair is submitted',
-        description: 'Resurfacing evidence (INR 1,35,000, Contract GZB-DEMO-18D-2026, 12m warranty) is uploaded.',
+        description:
+          'Resurfacing evidence (INR 1,35,000, Contract GZB-DEMO-18D-2026, 12m warranty) is uploaded.',
         done: stepDone[2],
         timestamp: repair?.completedAt.toISOString() ?? null,
       },
@@ -754,12 +809,13 @@ export function installPhase8(
         title: 'Inspector verifies completion',
         description: 'Authorized inspector approves completion and closes Defect #1 cleanly.',
         done: stepDone[3],
-        timestamp: repair?.updatedAt.toISOString() ?? null,
+        timestamp: repair?.verifications[0]?.createdAt.toISOString() ?? null,
       },
       {
         step: 5,
         title: 'Damage observed again after 18 days',
-        description: 'A citizen reports recurring pothole failure 18 days post-repair -> enters Very Early queue.',
+        description:
+          'A citizen reports recurring pothole failure 18 days post-repair -> enters Very Early queue.',
         done: stepDone[4],
         timestamp: rep2?.observedAt.toISOString() ?? null,
       },
@@ -773,7 +829,8 @@ export function installPhase8(
       {
         step: 7,
         title: 'Accountability dashboard & passport updated',
-        description: 'Road Passport QR, Notifications, Tracking, PDF Report & Warranty Review queue updated.',
+        description:
+          'Road Passport QR, Notifications, Tracking, PDF Report & Warranty Review queue updated.',
         done: stepDone[6],
         timestamp: rep2?.reviewedAt?.toISOString() ?? null,
       },
@@ -782,7 +839,7 @@ export function installPhase8(
     const warrantyTriggered = Boolean(
       repair?.warrantyExpiresAt &&
         rep2?.recurrenceStatus === 'CONFIRMED' &&
-        rep2.observedAt <= repair.warrantyExpiresAt,
+        inWarrantyWindow(repair, rep2.observedAt),
     )
 
     return {

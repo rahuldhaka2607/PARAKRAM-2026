@@ -58,7 +58,7 @@ export function Protected({ roles, children }: { roles?: Role[]; children: React
   const go = useNavigate()
   if (isPending) return <Loading />
   if (isError) return <Failure retry={refetch} />
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname, search: location.search }} />
   if (roles && !roles.includes(user.role))
     return (
       <section className="panel p-7">

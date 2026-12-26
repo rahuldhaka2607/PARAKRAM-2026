@@ -24,6 +24,7 @@ import {
   healthWeightsFromConfig,
 } from './health-risk.js'
 import {
+  inWarrantyWindow,
   addWarrantyMonths,
   analyzeSiteMemory,
   classifyPriorityBand,
@@ -110,8 +111,13 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     })
     const reports = await tx.report.findMany({
       where: { defectId: id, dataset },
-      select: { reporterId: true },
+      select: { reporterId: true, status: true },
     })
+    ensure(
+      !reports.length || reports.some((r) => r.status === 'CONFIRMED' || r.status === 'PENDING'),
+      409,
+      'This case has no actionable reports.',
+    )
     return { ...item, owners: reports.map((r) => r.reporterId) }
   }
 
@@ -193,7 +199,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               take: 1,
               select: {
                 id: true,
-                description: true,
+                reporterId: true,
                 observedAt: true,
                 direction: true,
                 supports: { select: { userId: true } },
@@ -251,10 +257,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             severity: d.severity,
             status: d.status,
             reportId: rep.id,
-            description: rep.description,
+            description: d.category,
             observedAt: rep.observedAt.toISOString(),
             supportCount: rep.supports.length,
-            alreadySupported: user ? rep.supports.some((s) => s.userId === user.id) : false,
+            alreadySupported: user
+              ? rep.reporterId === user.id || rep.supports.some((s) => s.userId === user.id)
+              : false,
             direction: rep.direction ?? seg.direction ?? null,
           }
         })
@@ -365,7 +373,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             images,
             supports: {
               orderBy: { createdAt: 'asc' },
-              select: { id: true, notes: true, createdAt: true },
+              select: { id: true, userId: true, notes: true, createdAt: true },
             },
           },
         },
@@ -471,7 +479,9 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
     ).length
     const pendingRecurrencesInHistory = reports.filter(
       (r) =>
-        r.recurrenceStatus === 'PENDING_REVIEW' && r.status !== 'DUPLICATE' && r.status !== 'REJECTED',
+        r.recurrenceStatus === 'PENDING_REVIEW' &&
+        r.status !== 'DUPLICATE' &&
+        r.status !== 'REJECTED',
     ).length
     const overdueInspectionsInHistory = inspections.filter(
       (ins) => ins.inspectedAt === null && ins.scheduledAt.getTime() < nowRef.getTime(),
@@ -504,7 +514,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
         status: r.status,
         observedAt: r.observedAt,
         reporterId: r.reporterId,
-        supportCount: r.supports.length,
+        supporterIds: r.supports.map((s) => s.userId),
       })),
       approvedRepairs: approvedInHistory,
       overdueInspections: overdueInspectionsInHistory,
@@ -516,17 +526,38 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           : null,
     })
 
+    // Public road views share status and dates. Private narrative belongs to
+    // a specific case and is only visible to its authorized staff.
+    const staffCanRead = (defectId?: string | null) =>
+      Boolean(user && user.role !== 'CITIZEN' && defectId && authorizedDefectIds.has(defectId))
+    const repairCases = new Map(repairs.map((r) => [r.id, r.defectId]))
+    const issue = memory.summary.firstReportedIssue
     return {
       site: road,
       events,
       summary: {
         ...memory.summary,
+        firstReportedIssue: issue && { ...issue, summary: issue.category },
+        inspections: memory.summary.inspections.map((i) => ({
+          ...i,
+          findings: staffCanRead(i.defectId) ? i.findings : null,
+        })),
         healthBreakdown,
         inspectionRisk,
       },
-      cycles: memory.cycles,
-      recurrenceAlerts: memory.recurrenceAlerts,
-      timeline: memory.timeline,
+      cycles: memory.cycles.map((c) => ({
+        ...c,
+        notes: staffCanRead(repairCases.get(c.repairId)) ? c.notes : '',
+      })),
+      recurrenceAlerts: memory.recurrenceAlerts.map((a) => ({
+        ...a,
+        reviewNotes: staffCanRead(a.defectId) ? a.reviewNotes : null,
+      })),
+      timeline: memory.timeline.map((e, index) => ({
+        ...e,
+        id: [e.kind, e.time, index].join('-'),
+        details: staffCanRead(e.defectId) ? e.details : null,
+      })),
     }
   }
 
@@ -556,6 +587,18 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
           where: {
             dataset,
             ...scope,
+            ...(isStaff || filters.status
+              ? {
+                  AND: [
+                    {
+                      OR: [
+                        { reports: { none: {} } },
+                        { reports: { some: { status: { in: ['PENDING', 'CONFIRMED'] } } } },
+                      ],
+                    },
+                  ],
+                }
+              : {}),
             ...(filters.siteId ? { siteId: filters.siteId } : {}),
             ...(filters.category ? { category: filters.category } : {}),
             ...(filters.severity ? { severity: filters.severity } : {}),
@@ -565,7 +608,9 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                 : { status: filters.status }
               : {}),
             ...(isStaff && filters.contractorId ? { contractorId: filters.contractorId } : {}),
-            ...(filters.city ? { site: { city: { equals: filters.city, mode: 'insensitive' } } } : {}),
+            ...(filters.city
+              ? { site: { city: { equals: filters.city, mode: 'insensitive' } } }
+              : {}),
             ...(fromDate || toDate
               ? {
                   reports: {
@@ -799,15 +844,33 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
       let enriched = cases.map((c) => ({
         ...c,
         priority: prioritiesByDefect.get(c.id) ?? null,
-        recurrenceAlerts: alertsByDefect.get(c.id) ?? [],
+        recurrenceAlerts: (alertsByDefect.get(c.id) ?? []).map((alert) =>
+          isStaff ? alert : { ...alert, reviewNotes: null },
+        ),
+        inspections: c.inspections.map((i) =>
+          isStaff
+            ? i
+            : {
+                ...i,
+                findings: null,
+                notes: null,
+                inspector: { id: '', name: 'Assigned inspector' },
+              },
+        ),
         ...(user.role === 'INSPECTOR' ? { siteReports: reportsBySite.get(c.site.id) ?? [] } : {}),
         reports: c.reports.map(({ _count, ...r }) => ({
           ...r,
+          reviewNotes: isStaff ? r.reviewNotes : null,
           images: r.images.map(serializeImageSummary),
           supportCount: _count.supports,
         })),
         repairs: c.repairs.map((rep) => ({
           ...rep,
+          verifications: rep.verifications.map((v, index) =>
+            isStaff || v.reviewerId === user.id
+              ? v
+              : { ...v, reviewerId: 'review-' + index, notes: '', evidenceImageId: null },
+          ),
           images: rep.images.map(serializeImageSummary),
           warrantyReviewRequired: warrantyByRepairId.get(rep.id)?.warrantyReviewRequired ?? false,
           warrantyNotice: warrantyByRepairId.get(rep.id)?.warrantyNotice ?? null,
@@ -1084,6 +1147,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               defect: { select: { id: true, officerId: true, status: true } },
             },
           })
+          ensure(target.reporterId !== user.id, 409, 'You already reported this damage. Add evidence instead.')
           ensure(
             target.status === 'PENDING' || target.status === 'CONFIRMED',
             409,
@@ -1163,6 +1227,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
                   id: true,
                   completedAt: true,
                   createdAt: true,
+                  warrantyStartsAt: true,
                   warrantyExpiresAt: true,
                   contractRef: true,
                 },
@@ -1182,8 +1247,7 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
             logAction = 'CONFIRM_RECURRENCE'
             logMessage = `Recurring damage confirmed on ${target.site.road} (${interval?.label ?? 'after repair'}, Cycle #${applicable.cycleNumber})`
             if (
-              applicable.repair.warrantyExpiresAt &&
-              target.observedAt.getTime() <= applicable.repair.warrantyExpiresAt.getTime()
+              inWarrantyWindow(applicable.repair, target.observedAt)
             ) {
               warrantyTriggered = true
               warrantyTriggeredContract = applicable.repair.contractRef ?? null
@@ -1446,7 +1510,12 @@ export function installCases(app: Express, db: PrismaClient, config: Config, pro
               })
               await tx.defect.update({ where: { id }, data: { contractorId, status: 'ASSIGNED' } })
               await tx.report.updateMany({
-                where: { dataset, defectId: id, status: 'PENDING' },
+                where: {
+                  dataset,
+                  defectId: id,
+                  status: 'PENDING',
+                  recurrenceStatus: { not: 'PENDING_REVIEW' },
+                },
                 data: { status: 'CONFIRMED' },
               })
               await log(

@@ -75,6 +75,7 @@ test('Phase 7: Digital Road Passport & QR, Warranty & Docs, 7/30/90 Follow-ups, 
   await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
   await page.getByRole('link', { name: 'Open public road passport' }).click()
   await page.waitForURL(/\/roads\//)
+  await expect(page).toHaveTitle('Digital Road Passport · RoadWatch AI')
   await expect(page.getByRole('heading', { name: /Digital Road Passport/ })).toBeVisible()
   await expect(page.getByText(/protecting citizen PII and private inspection files/i)).toBeVisible()
   await checkWidth(page)

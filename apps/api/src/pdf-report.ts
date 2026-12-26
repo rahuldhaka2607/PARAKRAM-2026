@@ -132,6 +132,9 @@ function finalizeFooters(doc: PDFKit.PDFDocument, visibilityLabel: string, gener
     const left = doc.page.margins.left
     const right = doc.page.width - doc.page.margins.right
     const y = doc.page.height - doc.page.margins.bottom + 8
+    // PDFKit flows text beyond the body margin onto a new page.
+    const margin = doc.page.margins.bottom
+    doc.page.margins.bottom = 0
     doc
       .moveTo(left, y - 5)
       .lineTo(right, y - 5)
@@ -152,6 +155,7 @@ function finalizeFooters(doc: PDFKit.PDFDocument, visibilityLabel: string, gener
       width: 80,
       align: 'right',
     })
+    doc.page.margins.bottom = margin
   }
 }
 
@@ -191,6 +195,7 @@ export function installPdfReports(
     req: Request,
     options: {
       siteId: string
+      staffCase?: boolean
       authorizedDefect: {
         id: string
         category: string
@@ -483,13 +488,25 @@ export function installPdfReports(
       const contractorNames = mem.summary.contractors.map((c) => `${c.name} (${c.city})`).join(', ') || 'None recorded'
       drawKeyValueGrid(doc, [
         ['Assigned Contractor(s)', contractorNames],
-        ...(isAuthorizedCase && options.authorizedDefect?.officerName
-          ? ([['Assigned Municipal Officer', options.authorizedDefect.officerName]] as [string, string][])
+        ...(options.staffCase && options.authorizedDefect?.officerName
+          ? ([['Assigned Municipal Officer', options.authorizedDefect.officerName]] as [
+              string,
+              string,
+            ][])
           : []),
-        ['Warranty Review Status', warrantyFlagged ? POTENTIAL_WARRANTY_REVIEW_NOTICE + ' (Advisory only; does not establish legal liability.)' : 'No recurrence confirmed within a recorded warranty window'],
+        [
+          'Warranty Review Status',
+          warrantyFlagged
+            ? POTENTIAL_WARRANTY_REVIEW_NOTICE +
+              ' (Advisory only; does not establish legal liability.)'
+            : 'No recurrence confirmed within a recorded warranty window',
+        ],
         ['Total Recorded Expenditure', fmtInrPdf(mem.summary.recordedExpenditureInr)],
         ['Repeated Repair Expenditure', fmtInrPdf(mem.summary.repeatedRepairExpenditureInr ?? 0)],
-        ['Recurrence-Associated Cost', fmtInrPdf(mem.summary.recurrenceAssociatedExpenditureInr ?? 0)],
+        [
+          'Recurrence-Associated Cost',
+          fmtInrPdf(mem.summary.recurrenceAssociatedExpenditureInr ?? 0),
+        ],
       ])
 
       if (mem.cycles.length > 0) {
@@ -585,7 +602,7 @@ export function installPdfReports(
             .fontSize(8.5)
             .fillColor('#334155')
             .text(
-              `- ${(ins.inspectionKind || 'Inspection').replace(/_/g, ' ')}${ins.intervalDays ? ` (${ins.intervalDays}d)` : ''} · Scheduled ${fmtIst(ins.scheduledAt)} · ${ins.inspectedAt ? `Completed ${fmtIst(ins.inspectedAt)}: ${ins.findings ?? 'Recorded'}` : 'Pending inspection visit'}`,
+              `- ${(ins.inspectionKind || 'Inspection').replace(/_/g, ' ')}${ins.intervalDays ? ` (${ins.intervalDays}d)` : ''} · Scheduled ${fmtIst(ins.scheduledAt)} · ${ins.inspectedAt ? `Completed ${fmtIst(ins.inspectedAt)}: ${(options.staffCase && ins.defectId === options.authorizedDefect?.id && ins.findings) || 'Recorded'}` : 'Pending inspection visit'}`,
             )
         }
         doc.moveDown(0.3)
@@ -595,7 +612,7 @@ export function installPdfReports(
       const timelineSlice = mem.timeline.slice(0, 35)
       for (const ev of timelineSlice) {
         ensureSpace(doc, 24)
-        const line = `- ${fmtIst(ev.time)} | ${ev.title} (${ev.status})${isAuthorizedCase && ev.details ? ` — ${ev.details}` : ''}`
+        const line = `- ${fmtIst(ev.time)} | ${ev.title} (${ev.status})${options.staffCase && ev.defectId === options.authorizedDefect?.id && ev.details ? ` — ${ev.details}` : ''}`
         doc.font('Helvetica').fontSize(8.4).fillColor('#1e293b').text(line, { width: contentWidth })
       }
       if (!timelineSlice.length) {
@@ -716,6 +733,7 @@ export function installPdfReports(
 
       const buffer = await buildRoadInspectionPdf(req, {
         siteId: defect.siteId,
+        staffCase: user.role !== 'CITIZEN',
         authorizedDefect: {
           id: defect.id,
           category: defect.category,

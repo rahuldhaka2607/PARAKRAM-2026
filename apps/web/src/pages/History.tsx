@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n'
 import { useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -198,6 +199,8 @@ function buildCompareSet(timeline: TimelineEvent[]): {
 }
 
 function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
+  const { lang, roadLabel, categoryLabel } = useI18n()
+  const hi = lang === 'hi'
   const compareSet = buildCompareSet(data.timeline)
   const latestCycle = data.cycles[data.cycles.length - 1]
   const latestAlert = data.recurrenceAlerts[0]
@@ -212,15 +215,15 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
         <div>
           <h3 className="font-semibold flex items-center gap-2">
             <SplitSquareHorizontal size={18} className="text-primary" />
-            Evidence comparison &amp; repair verification state
+            {hi ? 'साक्ष्य की तुलना और मरम्मत का सत्यापन' : 'Evidence comparison & repair verification state'}
           </h3>
           <p className="text-xs text-muted mt-0.5">
-            Compare before-damage, completion, and post-repair observations across verified cycles.
+            {hi ? 'क्षति, मरम्मत और उसके बाद के अवलोकनों की तुलना करें।' : 'Compare before-damage, completion, and post-repair observations across verified cycles.'}
           </p>
         </div>
         {latestCycle && (
           <span className="tag">
-            Cycle #{latestCycle.cycleNumber} · {latestCycle.contractor?.name ?? 'Recorded cycle'}
+            {hi ? 'चक्र #' : 'Cycle #'}{latestCycle.cycleNumber} · {latestCycle.contractor?.name ?? 'Recorded cycle'}
           </span>
         )}
       </div>
@@ -257,17 +260,17 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
           <div className="grid md:grid-cols-3 gap-3 text-xs sm:text-sm">
             <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-surface p-4 grid gap-1.5 border-l-4 border-l-primary">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
-                1 · Original defect record
+                {hi ? '1 · मूल क्षति का रिकॉर्ड' : '1 · Original defect record'}
               </span>
               <p className="font-semibold text-ink">
                 {data.summary.firstReportedIssue
-                  ? `${data.summary.firstReportedIssue.category}`
-                  : 'Initial defect on file'}
+                  ? categoryLabel(data.summary.firstReportedIssue.category)
+                  : (hi ? 'प्रारंभिक क्षति दर्ज है' : 'Initial defect on file')}
               </p>
               <p className="text-xs text-muted">
                 {data.summary.firstReportedAt
-                  ? `Observed ${dateTime(data.summary.firstReportedAt)}`
-                  : 'Awaiting first dated observation'}
+                  ? `${hi ? 'अवलोकन' : 'Observed'} ${dateTime(data.summary.firstReportedAt)}`
+                  : (hi ? 'पहले दिनांकित अवलोकन की प्रतीक्षा है' : 'Awaiting first dated observation')}
               </p>
               {data.summary.firstReportedIssue?.summary && (
                 <p className="text-xs text-muted">{data.summary.firstReportedIssue.summary}</p>
@@ -276,21 +279,21 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
 
             <div className="rounded-xl border border-sky-200 dark:border-sky-900 bg-surface p-4 grid gap-1.5 border-l-4 border-l-sky-600">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
-                2 · Repair completion
+                {hi ? '2 · मरम्मत पूर्ण' : '2 · Repair completion'}
               </span>
               <p className="font-semibold text-ink">
                 {latestCycle
-                  ? `Cycle #${latestCycle.cycleNumber} · ${latestCycle.contractor?.name ?? 'Municipal work'}`
-                  : 'No completed repair yet'}
+                  ? `${hi ? 'चक्र #' : 'Cycle #'}${latestCycle.cycleNumber} · ${latestCycle.contractor?.name ?? 'Municipal work'}`
+                  : (hi ? 'मरम्मत अभी पूरी नहीं हुई है' : 'No completed repair yet')}
               </p>
               <p className="text-xs text-muted">
                 {latestCycle
-                  ? `Completed ${dateTime(latestCycle.completedAt)}${
+                  ? `${hi ? 'पूर्ण' : 'Completed'} ${dateTime(latestCycle.completedAt)}${
                       latestCycle.expenditureInr != null
                         ? ` · ${formatInr(latestCycle.expenditureInr)}`
                         : ''
                     }`
-                  : 'Assigned repair completion evidence will appear here once submitted.'}
+                  : (hi ? 'मरम्मत का प्रमाण जमा होने पर यहाँ दिखाई देगा।' : 'Assigned repair completion evidence will appear here once submitted.')}
               </p>
               {latestCycle?.notes && <p className="text-xs text-muted">{latestCycle.notes}</p>}
             </div>
@@ -309,19 +312,19 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
                   (latestCycle?.firstObservedAt ? 'text-critical' : 'text-success')
                 }
               >
-                3 · Post-repair status
+                {hi ? '3 · मरम्मत के बाद की स्थिति' : '3 · Post-repair status'}
               </span>
               <p className="font-semibold text-ink">
                 {latestCycle?.firstObservedAt
-                  ? `Confirmed recurrence (${latestCycle.durationLabel})`
+                  ? `${hi ? 'पुष्ट पुनरावृत्ति' : 'Confirmed recurrence'} (${latestCycle.durationLabel})`
                   : latestCycle
-                    ? 'Under observation'
-                    : data.summary.currentCondition}
+                    ? (hi ? 'निगरानी जारी है' : 'Under observation')
+                    : roadLabel(data.summary.currentCondition)}
               </p>
               <p className="text-xs text-muted">
                 {latestCycle?.firstObservedAt
-                  ? `Follow-up damage observed ${dateTime(latestCycle.firstObservedAt)} (${latestCycle.priorityLabel}).`
-                  : 'Interactive slider & ORB alignment activate when authorized case photos are accessible.'}
+                  ? `${hi ? 'क्षति फिर दिखी' : 'Follow-up damage observed'} ${dateTime(latestCycle.firstObservedAt)} (${latestCycle.priorityLabel}).`
+                  : (hi ? 'फ़ोटो देखने की अनुमति मिलने पर स्लाइडर और ORB तुलना उपलब्ध होगी।' : 'Interactive slider & ORB alignment activate when authorized case photos are accessible.')}
               </p>
             </div>
           </div>
@@ -329,10 +332,10 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
           <div className="rounded-lg border border-dashed border-line bg-surface/60 px-3.5 py-2.5 text-xs text-muted flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <ImageOff size={14} className="shrink-0" />
-              Raw inspection photographs are visible only to case participants and authorised staff.
+              {hi ? 'निरीक्षण की मूल फ़ोटो केवल संबंधित नागरिक और अधिकृत कर्मचारी देख सकते हैं।' : 'Raw inspection photographs are visible only to case participants and authorised staff.'}
             </span>
             <Link to="/my-reports" className="text-link font-medium hover:underline">
-              Inspect case evidence queue →
+              {hi ? 'शिकायत के साक्ष्य देखें →' : 'Inspect case evidence queue →'}
             </Link>
           </div>
         </div>
@@ -342,6 +345,8 @@ function EvidenceComparisonStage({ data }: { data: PublicHistory }) {
 }
 
 export default function History() {
+  const { lang, roadLabel } = useI18n()
+  const hi = lang === 'hi'
   const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<TimelineFilter>('ALL')
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -363,8 +368,8 @@ export default function History() {
   return (
     <>
       <Heading
-        title="Road History"
-        description="Permanent road repair memory from the first report across every repair cycle and inspection."
+        title={lang === 'hi' ? 'सड़क का इतिहास' : 'Road History'}
+        description={lang === 'hi' ? 'पहली शिकायत से हर मरम्मत और निरीक्षण तक का स्थायी रिकॉर्ड।' : 'Permanent road repair memory from the first report across every repair cycle and inspection.'}
       />
       {list.isPending ? (
         <HistorySkeleton />
@@ -374,8 +379,8 @@ export default function History() {
         <section className="panel">
           <Empty
             icon={<HistoryIcon />}
-            title="No road history yet"
-            description="The first complaint will open a timeline for its location."
+            title={hi ? 'अभी सड़क का कोई इतिहास नहीं है' : 'No road history yet'}
+            description={hi ? 'पहली शिकायत से इस स्थान का घटनाक्रम शुरू होगा।' : 'The first complaint will open a timeline for its location.'}
           />
         </section>
       ) : (
@@ -383,7 +388,7 @@ export default function History() {
           <div className="grid gap-5 xl:grid-cols-[minmax(320px,420px)_1fr] items-start min-w-0">
             <div className="grid gap-5 min-w-0">
               <section className="panel p-5 grid gap-5 min-w-0">
-                <Field label="Road segment">
+                <Field label={lang === 'hi' ? 'सड़क खंड' : 'Road segment'}>
                   <select value={selected.id} onChange={(e) => setParams({ site: e.target.value })}>
                     {sites.map((s) => (
                       <option value={s.id} key={s.id}>
@@ -402,23 +407,23 @@ export default function History() {
                       <h3 className="font-semibold text-base">
                         {selected.road}, {selected.city}
                       </h3>
-                      {selected.origin === 'seeded' && <span className="tag">Demo seed</span>}
+                      {selected.origin === 'seeded' && <span className="tag">{roadLabel('Demo seed')}</span>}
                     </div>
                     <p className="text-muted">
                       {selected.landmark || 'No landmark recorded'}
                       {selected.direction ? ` · ${selected.direction}` : ''}
                     </p>
                     <p className="text-xs text-muted font-mono break-all">
-                      Segment ID: {selected.id}
+                      {lang === 'hi' ? 'सड़क आईडी' : 'Segment ID:'} {selected.id}
                     </p>
                     <p className="text-muted text-xs">
-                      Coordinates: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                      {lang === 'hi' ? 'निर्देशांक' : 'Coordinates:'} {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
                     </p>
                     <Link
                       to={'/live-map?site=' + selected.id}
                       className="inline-block text-link font-medium mt-1"
                     >
-                      View on map →
+                      {lang === 'hi' ? 'नक्शे पर देखें' : 'View on map →'}
                     </Link>
                   </div>
                 </div>
@@ -426,35 +431,35 @@ export default function History() {
                 {summary && (
                   <div className="border-t border-line pt-4 grid gap-4 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted">Current condition</span>
-                      <span className="tag">{summary.currentCondition}</span>
+                      <span className="text-xs font-medium text-muted">{roadLabel('Current condition')}</span>
+                      <span className="tag">{roadLabel(summary.currentCondition)}</span>
                     </div>
                     {summary.priority && (
                       <p className="text-xs rounded-lg bg-soft p-2.5 text-ink">
-                        Inspection priority: <b>{summary.priority.label}</b> — {summary.priority.reason}
+                        {lang === 'hi' ? 'निरीक्षण प्राथमिकता' : 'Inspection priority:'} <b>{summary.priority.label}</b> — {summary.priority.reason}
                       </p>
                     )}
                     <dl className="grid grid-cols-2 gap-3 text-sm">
                       <div className="rounded-lg bg-surface border border-line p-3">
-                        <dt className="text-xs text-muted">Total complaints</dt>
+                        <dt className="text-xs text-muted">{roadLabel('Total complaints')}</dt>
                         <dd className="text-lg font-semibold mt-0.5">
                           {summary.totalComplaints.toLocaleString('en-IN')}
                         </dd>
                       </div>
                       <div className="rounded-lg bg-surface border border-line p-3">
-                        <dt className="text-xs text-muted">Unique defects</dt>
+                        <dt className="text-xs text-muted">{roadLabel('Unique defects')}</dt>
                         <dd className="text-lg font-semibold mt-0.5">
                           {summary.uniqueDefectCount.toLocaleString('en-IN')}
                         </dd>
                       </div>
                       <div className="rounded-lg bg-surface border border-line p-3">
-                        <dt className="text-xs text-muted">Confirmed recurring damage</dt>
+                        <dt className="text-xs text-muted">{roadLabel('Confirmed recurring damage')}</dt>
                         <dd className="text-lg font-semibold mt-0.5">
                           {summary.confirmedRecurringCount.toLocaleString('en-IN')}
                         </dd>
                       </div>
                       <div className="rounded-lg bg-surface border border-line p-3">
-                        <dt className="text-xs text-muted">Approved repairs</dt>
+                        <dt className="text-xs text-muted">{roadLabel('Approved repairs')}</dt>
                         <dd className="text-lg font-semibold mt-0.5">
                           {summary.approvedRepairCount.toLocaleString('en-IN')}
                         </dd>
@@ -463,51 +468,57 @@ export default function History() {
                     <div className="grid gap-4 min-w-0">
                       <div className="text-xs text-muted grid gap-1.5 min-w-0">
                         <p>
-                          <b className="text-ink">First reported:</b>{' '}
+                          <b className="text-ink">{lang === 'hi' ? 'पहली शिकायत' : 'First reported:'}</b>{' '}
                           {summary.firstReportedAt ? dateTime(summary.firstReportedAt) : 'No complaints yet'}
                         </p>
                         {summary.lastUpdatedAt && (
                           <p>
-                            <b className="text-ink">Last updated:</b> {dateTime(summary.lastUpdatedAt)}
+                            <b className="text-ink">{lang === 'hi' ? 'अंतिम अपडेट' : 'Last updated:'}</b> {dateTime(summary.lastUpdatedAt)}
                           </p>
                         )}
                         <p>
-                          <b className="text-ink">Assigned contractors:</b>{' '}
+                          <b className="text-ink">{lang === 'hi' ? 'नियुक्त ठेकेदार' : 'Assigned contractors:'}</b>{' '}
                           {summary.contractors.length
                             ? summary.contractors.map((c) => c.name).join(', ')
-                            : 'None assigned yet'}
+                            : (hi ? 'अभी कोई नियुक्ति नहीं' : 'None assigned yet')}
                         </p>
                         <p>
-                          <b className="text-ink">Observed durability:</b>{' '}
+                          <b className="text-ink">{lang === 'hi' ? 'दर्ज अवधि' : 'Observed durability:'}</b>{' '}
                           {summary.medianDurabilityDays == null
                             ? summary.cyclesUnderObservation && summary.cyclesUnderObservation > 0
-                              ? `Under observation (${summary.cyclesUnderObservation} active cycle)`
-                              : 'No confirmed recurrence interval recorded'
+                              ? hi
+                                ? `निगरानी जारी है (${summary.cyclesUnderObservation} सक्रिय चक्र)`
+                                : `Under observation (${summary.cyclesUnderObservation} active cycle)`
+                              : (hi ? 'पुष्ट पुनरावृत्ति की कोई अवधि दर्ज नहीं है' : 'No confirmed recurrence interval recorded')
                             : summary.medianDurabilityDays < 1 && summary.medianDurabilityHours != null
-                              ? `${summary.medianDurabilityHours} hrs (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`
-                              : `${summary.medianDurabilityDays} days (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`}
+                              ? hi
+                                ? `${summary.medianDurabilityHours} घंटे (${summary.durabilitySampleSize ?? 0} चक्रों की माध्यिका)`
+                                : `${summary.medianDurabilityHours} hrs (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`
+                              : hi
+                                ? `${summary.medianDurabilityDays} दिन (${summary.durabilitySampleSize ?? 0} चक्रों की माध्यिका)`
+                                : `${summary.medianDurabilityDays} days (median across ${summary.durabilitySampleSize ?? 0} cycle(s))`}
                         </p>
                         {summary.warrantyReviewCount != null && summary.warrantyReviewCount > 0 && (
                           <p className="font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                             <ShieldAlert size={13} />
-                            {summary.warrantyReviewCount} cycle(s): Potential warranty review required.
+                            {summary.warrantyReviewCount} {hi ? 'चक्रों की वारंटी समीक्षा आवश्यक हो सकती है।' : 'cycle(s): Potential warranty review required.'}
                           </p>
                         )}
                         {summary.recordedExpenditureInr != null && summary.recordedExpenditureInr > 0 && (
                           <div className="mt-1 rounded-lg border border-line bg-surface p-3 grid gap-1">
                             <p className="font-semibold text-ink flex items-center gap-1.5">
                               <IndianRupee size={13} className="text-link" />
-                              Recorded repair expenditure breakdown
+                              {hi ? 'दर्ज मरम्मत खर्च का विवरण' : 'Recorded repair expenditure breakdown'}
                             </p>
                             <p>
-                              Total recorded: <b className="text-ink">{formatInr(summary.recordedExpenditureInr)}</b>
-                              {' · '}Repeated repair expenditure:{' '}
+                              {hi ? 'कुल दर्ज राशि' : 'Total recorded:'} <b className="text-ink">{formatInr(summary.recordedExpenditureInr)}</b>
+                              {' · '}{hi ? 'दोबारा मरम्मत का खर्च' : 'Repeated repair expenditure:'}{' '}
                               <b className="text-ink">{formatInr(summary.repeatedRepairExpenditureInr ?? 0)}</b>
-                              {' · '}Recurrence-associated expenditure:{' '}
+                              {' · '}{hi ? 'पुनरावृत्ति से जुड़ा खर्च' : 'Recurrence-associated expenditure:'}{' '}
                               <b className="text-ink">{formatInr(summary.recurrenceAssociatedExpenditureInr ?? 0)}</b>
                             </p>
                             <p className="text-[11px] text-muted">
-                              Recorded figures summarize verified municipal bills for accountability transparency without automated attribution.
+                              {hi ? 'ये राशि दर्ज मरम्मत दावों से ली गई हैं। इनसे भुगतान की पुष्टि नहीं होती।' : 'Amounts come from recorded repair claims. Payment has not been verified.'}
                             </p>
                           </div>
                         )}
@@ -520,7 +531,7 @@ export default function History() {
                           >
                             <Link to={`/roads/${summary.id}`}>
                               <ExternalLink size={14} />
-                              Open public road passport
+                              {hi ? 'सार्वजनिक सड़क पासपोर्ट देखें' : 'Open public road passport'}
                             </Link>
                           </Button>
                           <Button
@@ -534,7 +545,7 @@ export default function History() {
                               rel="noopener noreferrer"
                             >
                               <FileDown size={14} />
-                              Download Public PDF Report
+                              {hi ? 'सार्वजनिक PDF रिपोर्ट डाउनलोड करें' : 'Download Public PDF Report'}
                             </a>
                           </Button>
                         </div>
@@ -558,12 +569,12 @@ export default function History() {
             </div>
 
             <div className="grid gap-5 min-w-0">
-              <section className="panel p-5 sm:p-6 grid gap-5">
+              <section className="panel min-w-0 p-3.5 sm:p-6 grid gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold text-base sm:text-lg">Location timeline</h3>
+                    <h3 className="font-semibold text-base sm:text-lg">{lang === 'hi' ? 'स्थल का घटनाक्रम' : 'Location timeline'}</h3>
                     <p className="text-xs text-muted mt-0.5">
-                      Color-coded chronological history across initial defects, repairs, inspections, and repeat failures.
+                      {lang === 'hi' ? 'क्षति, मरम्मत, निरीक्षण और पुनरावृत्ति का क्रम।' : 'Original damage, repairs, inspections and recurring damage in date order.'}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -582,7 +593,7 @@ export default function History() {
                         variant={filter === key ? 'default' : 'outline'}
                         onClick={() => setFilter(key)}
                       >
-                        {label}
+                        {roadLabel(label)}
                       </Button>
                     ))}
                   </div>
@@ -590,9 +601,9 @@ export default function History() {
 
                 <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
                   {legendStages.map((s) => (
-                    <span key={s.label} className="inline-flex items-center gap-1.5 font-medium text-muted">
+                    <span key={roadLabel(s.label)} className="inline-flex items-center gap-1.5 font-medium text-muted">
                       <span className={`size-2.5 rounded-full ${s.dot}`} />
-                      {s.label}
+                      {roadLabel(s.label)}
                     </span>
                   ))}
                 </div>
@@ -602,9 +613,9 @@ export default function History() {
                 ) : isError ? (
                   <Failure retry={refetch} />
                 ) : !timeline.length ? (
-                  <p className="text-sm text-muted">No matching events recorded for this road segment.</p>
+                  <p className="text-sm text-muted">{lang === 'hi' ? 'इस सड़क के लिए कोई मिलती घटना नहीं है।' : 'No matching events recorded for this road segment.'}</p>
                 ) : (
-                  <ol className="relative pl-4 sm:pl-5 grid gap-4">
+                  <ol className="relative pl-3.5 sm:pl-5 grid gap-3 sm:gap-4">
                     {timeline.map((event) => {
                       const expanded = expandedId === event.id
                       const stage = stageForEvent(event.kind)
@@ -615,7 +626,7 @@ export default function History() {
                         event.kind === 'RECURRENCE_OBSERVATION'
                       return (
                         <li
-                          className="relative pl-6 pb-2 border-l-2 border-line last:border-l-transparent"
+                          className="relative min-w-0 pl-5 sm:pl-6 pb-2 border-l-2 border-line last:border-l-transparent"
                           key={event.id}
                         >
                           <span
@@ -631,32 +642,32 @@ export default function History() {
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2 mb-1">
                                   <span className={`tag text-[11px] ${stage.badgeClass}`}>
-                                    {stage.stageLabel}
+                                    {roadLabel(stage.stageLabel)}
                                   </span>
                                   {event.cycleNumber != null && (
                                     <span className="tag text-[11px]">Cycle #{event.cycleNumber}</span>
                                   )}
                                   {event.origin === 'seeded' && (
-                                    <span className="tag text-[11px]">Demo seed</span>
+                                    <span className="tag text-[11px]">{roadLabel('Demo seed')}</span>
                                   )}
                                 </div>
                                 <h4 className="text-[15px] font-semibold leading-snug">
-                                  {event.title}
+                                  {roadLabel(event.title)}
                                 </h4>
                                 <p className="text-muted text-xs mt-1">
-                                  {dateTime(event.time)} · Responsible role:{' '}
-                                  <b className="text-ink">{event.role}</b>
+                                  {dateTime(event.time)} · {lang === 'hi' ? 'जिम्मेदार भूमिका' : 'Responsible role:'}{' '}
+                                  <b className="text-ink">{roadLabel(event.role)}</b>
                                 </p>
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="tag">{event.status}</span>
+                                <span className="tag">{roadLabel(event.status)}</span>
                                 {(event.details || event.hasEvidence) && (
                                   <button
                                     type="button"
                                     onClick={() => setExpandedId(expanded ? null : event.id)}
                                     className="text-xs text-link font-semibold hover:underline"
                                   >
-                                    {expanded ? 'Hide details' : 'Details'}
+                                    {lang === 'hi' ? (expanded ? 'विवरण छिपाएँ' : 'विवरण') : expanded ? 'Hide details' : 'Details'}
                                   </button>
                                 )}
                               </div>
@@ -682,7 +693,7 @@ export default function History() {
 
               {data && data.recurrenceAlerts.length > 0 && (
                 <section className="grid gap-4">
-                  <h3 className="font-semibold text-lg">Recurrence alerts for this road segment</h3>
+                  <h3 className="font-semibold text-lg">{lang === 'hi' ? 'इस सड़क पर पुनरावृत्ति के अलर्ट' : 'Recurrence alerts for this road segment'}</h3>
                   {data.recurrenceAlerts.map((alert) => (
                     <RecurrenceAlert key={alert.reportId} alert={alert} siteId={selected.id} />
                   ))}
@@ -694,11 +705,11 @@ export default function History() {
                   <section className="panel p-5 grid gap-4">
                     <h3 className="font-semibold flex items-center gap-2">
                       <Wrench size={18} className="text-link" />
-                      Repair history &amp; durability cycles
+                      {hi ? 'मरम्मत का इतिहास और अवधि' : 'Repair history & durability cycles'}
                     </h3>
                     {!data.cycles.length ? (
                       <p className="text-sm text-muted">
-                        No approved repairs completed on this road segment yet.
+                        {hi ? 'इस सड़क खंड पर कोई स्वीकृत मरम्मत पूरी नहीं हुई है।' : 'No approved repairs completed on this road segment yet.'}
                       </p>
                     ) : (
                       <div className="grid gap-3">
@@ -709,41 +720,41 @@ export default function History() {
                           >
                             <div className="flex flex-wrap justify-between gap-2 items-center">
                               <span className="font-semibold">
-                                Repair Cycle #{cycle.cycleNumber} ·{' '}
+                                {hi ? 'मरम्मत चक्र #' : 'Repair Cycle #'}{cycle.cycleNumber} ·{' '}
                                 {cycle.contractor?.name ?? 'Unrecorded contractor'}
                               </span>
                               <span className="tag">
                                 {cycle.status === 'RECURRENCE_CONFIRMED'
-                                  ? `Recurrence · ${cycle.durationLabel}`
+                                  ? `${hi ? 'पुनरावृत्ति' : 'Recurrence'} · ${cycle.durationLabel}`
                                   : cycle.status === 'PENDING_OBSERVATION'
-                                    ? 'Possible recurrence pending review'
-                                    : 'No confirmed recurrence recorded'}
+                                    ? (hi ? 'संभावित पुनरावृत्ति की समीक्षा लंबित' : 'Possible recurrence pending review')
+                                    : (hi ? 'कोई पुष्ट पुनरावृत्ति दर्ज नहीं' : 'No confirmed recurrence recorded')}
                               </span>
                             </div>
                             <p className="text-xs text-muted">
-                              Completed {dateTime(cycle.completedAt)}
+                              {hi ? 'पूर्ण' : 'Completed'} {dateTime(cycle.completedAt)}
                               {cycle.observationWindowEnd
-                                ? ` · Window closed ${dateTime(cycle.observationWindowEnd)}`
-                                : ' · Under ongoing observation'}
+                                ? ` · ${hi ? 'अवलोकन समाप्त' : 'Window closed'} ${dateTime(cycle.observationWindowEnd)}`
+                                : (hi ? ' · निगरानी जारी है' : ' · Under ongoing observation')}
                               {cycle.expenditureInr != null
-                                ? ` · Cost: ${formatInr(cycle.expenditureInr)}`
+                                ? ` · ${hi ? 'लागत' : 'Cost:'} ${formatInr(cycle.expenditureInr)}`
                                 : ''}
-                              {cycle.contractRef ? ` · Contract: ${cycle.contractRef}` : ''}
+                              {cycle.contractRef ? ` · ${hi ? 'अनुबंध' : 'Contract:'} ${cycle.contractRef}` : ''}
                               {cycle.warrantyMonths != null
-                                ? ` · Warranty: ${cycle.warrantyMonths} months`
+                                ? ` · ${hi ? 'वारंटी' : 'Warranty:'} ${cycle.warrantyMonths} ${hi ? 'महीने' : 'months'}`
                                 : ''}
                             </p>
                             <p className="text-xs">{cycle.notes}</p>
                             {cycle.warrantyReviewRequired && (
                               <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                                 <ShieldAlert size={13} />
-                                {cycle.warrantyNotice ?? 'Potential warranty review required.'}
+                                {hi ? 'वारंटी समीक्षा आवश्यक हो सकती है।' : cycle.warrantyNotice ?? 'Potential warranty review required.'}
                               </p>
                             )}
                             {cycle.firstObservedAt && (
                               <p className="text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-1.5 mt-1">
                                 <Clock size={13} />
-                                Earliest confirmed damage observed {dateTime(cycle.firstObservedAt)}{' '}
+                                {hi ? 'पहली पुष्ट क्षति का अवलोकन' : 'Earliest confirmed damage observed'} {dateTime(cycle.firstObservedAt)}{' '}
                                 ({cycle.durationLabel} · {cycle.priorityLabel})
                               </p>
                             )}
@@ -756,11 +767,11 @@ export default function History() {
                   <section className="panel p-5 grid gap-4">
                     <h3 className="font-semibold flex items-center gap-2">
                       <ClipboardCheck size={18} className="text-link" />
-                      Inspection history
+                      {hi ? 'निरीक्षण का इतिहास' : 'Inspection history'}
                     </h3>
                     {!summary?.inspections.length ? (
                       <p className="text-sm text-muted">
-                        No scheduled or completed site inspections recorded yet.
+                        {hi ? 'अभी कोई निरीक्षण निर्धारित या पूरा नहीं हुआ है।' : 'No scheduled or completed site inspections recorded yet.'}
                       </p>
                     ) : (
                       <div className="grid gap-3">
@@ -772,23 +783,23 @@ export default function History() {
                             <div className="flex flex-wrap justify-between gap-2 items-center">
                               <span className="font-medium flex items-center gap-1.5">
                                 <ShieldCheck size={15} className="text-link" />
-                                Scheduled {dateTime(ins.scheduledAt)}
+                                {hi ? 'निर्धारित' : 'Scheduled'} {dateTime(ins.scheduledAt)}
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {ins.intervalDays != null && (
-                                  <span className="tag">{ins.intervalDays}-day follow-up</span>
+                                  <span className="tag">{ins.intervalDays}{hi ? ' दिन बाद निरीक्षण' : '-day follow-up'}</span>
                                 )}
                                 <span className="tag">
-                                  {ins.inspectedAt ? 'Completed' : 'Scheduled'}
+                                  {hi ? (ins.inspectedAt ? 'पूर्ण' : 'निर्धारित') : ins.inspectedAt ? 'Completed' : 'Scheduled'}
                                 </span>
                               </div>
                             </div>
                             {ins.inspectedAt ? (
                               <p className="text-xs text-muted">
-                                Visited {dateTime(ins.inspectedAt)} · {ins.findings}
+                                {hi ? 'निरीक्षण हुआ' : 'Visited'} {dateTime(ins.inspectedAt)}{ins.findings && ' · ' + ins.findings}
                               </p>
                             ) : (
-                              <p className="text-xs text-muted">Awaiting inspector visit findings.</p>
+                              <p className="text-xs text-muted">{hi ? 'निरीक्षण के परिणाम की प्रतीक्षा है।' : 'Awaiting inspector visit findings.'}</p>
                             )}
                           </div>
                         ))}

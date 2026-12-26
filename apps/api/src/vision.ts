@@ -193,44 +193,36 @@ export async function findPotentialReuse(
     excludeImageId?: string
   },
 ): Promise<ReuseMatchResult> {
-  const candidates = await db.image.findMany({
+  const scope = { dataset, id: input.excludeImageId ? { not: input.excludeImageId } : undefined }
+  const row = await db.image.findFirst({
     where: {
-      dataset,
-      ...(input.excludeImageId ? { id: { not: input.excludeImageId } } : {}),
+      ...scope,
       OR: [
-        ...(input.originalSha256 ? [{ originalSha256: { not: null } }] : []),
-        ...(input.sha256 ? [{ sha256: { not: null } }] : []),
-        ...(input.dhash ? [{ dhash: { not: null } }] : []),
+        ...(input.originalSha256 ? [{ originalSha256: input.originalSha256 }] : []),
+        ...(input.sha256 ? [{ sha256: input.sha256 }] : []),
       ],
     },
     orderBy: { createdAt: 'desc' },
-    take: 400,
-    select: {
-      id: true,
-      originalSha256: true,
-      sha256: true,
-      dhash: true,
-      createdAt: true,
-    },
+    select: { id: true },
   })
-
-  for (const row of candidates) {
-    if (
-      (input.originalSha256 && row.originalSha256 === input.originalSha256) ||
-      (input.sha256 && row.sha256 === input.sha256)
-    ) {
-      return {
-        reuseFlagged: true,
-        matchedImageId: row.id,
-        reuseSimilarityScore: 0,
-        reuseReviewStatus: 'PENDING_REVIEW',
-        reuseReason:
-          'Exact cryptographic file hash matches a previously submitted photograph. Requires human review before drawing conclusions.',
-      }
+  if (row) {
+    return {
+      reuseFlagged: true,
+      matchedImageId: row.id,
+      reuseSimilarityScore: 0,
+      reuseReviewStatus: 'PENDING_REVIEW',
+      reuseReason:
+        'Exact cryptographic file hash matches a previously submitted photograph. Requires human review before drawing conclusions.',
     }
   }
 
   if (input.dhash) {
+    const candidates = await db.image.findMany({
+      where: { ...scope, dhash: { not: null } },
+      select: { id: true, dhash: true },
+      orderBy: { createdAt: 'desc' },
+      take: 400,
+    })
     let best: { id: string; dist: number } | null = null
     for (const row of candidates) {
       if (!row.dhash) continue

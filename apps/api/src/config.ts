@@ -11,6 +11,7 @@ export const configSchema = z
     JWT_SECRET: z.string().trim().min(32),
     NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),
     APP_ORIGIN: z.string().optional(),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(8).default(0),
     NEARBY_RADIUS_M: z.coerce.number().min(5).max(500).default(25),
     VERY_EARLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     EARLY_DAYS: z.coerce.number().int().min(2).max(730).default(90),

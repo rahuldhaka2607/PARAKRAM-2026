@@ -49,7 +49,7 @@ export default function Track() {
 
       <section className="panel p-4 sm:p-5 min-w-0">
         <form onSubmit={submit} className="flex flex-wrap gap-3 items-center">
-          <label className="relative flex-1 min-w-[200px]">
+          <label className="relative flex-1 min-w-[200px] max-sm:basis-full">
             <span className="sr-only">{t('track_placeholder')}</span>
             <Search
               size={16}
@@ -60,7 +60,7 @@ export default function Track() {
               className="control !pl-9"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={t('track_placeholder')}
+              placeholder={lang === 'hi' ? 'शिकायत आईडी या सड़क' : 'Complaint ID or road'}
             />
           </label>
           <Button type="submit">{t('track_search_btn')}</Button>
@@ -170,7 +170,7 @@ export default function Track() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted">{lang === 'hi' ? 'दर्ज व्यय' : 'Recorded expenditure'}</dt>
+                  <dt className="text-muted">{lang === 'hi' ? 'शिकायत पर दर्ज व्यय' : 'Case expenditure'}</dt>
                   <dd className="font-medium mt-0.5">
                     {item.recordedExpenditureInr > 0
                       ? formatInr(item.recordedExpenditureInr)

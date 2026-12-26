@@ -26,6 +26,7 @@ export function createApp(db: PrismaClient, config: Config) {
   const dataset = config.DATASET
   const where = dataset === 'live' ? { dataset, origin: 'submitted' as const } : { dataset }
   app.disable('x-powered-by')
+  if (config.TRUST_PROXY_HOPS) app.set('trust proxy', config.TRUST_PROXY_HOPS)
   app.use(writeGuard(config), express.json({ limit: '24kb' }))
   const protect = installAuth(app, db, config)
   installCases(app, db, config, protect)

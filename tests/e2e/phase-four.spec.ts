@@ -19,9 +19,13 @@ test('dashboard cards, distribution, recurrence trends, filters and cache invali
   await expect(page.getByRole('link', { name: /Verified repairs/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Confirmed recurring defects/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Median observed durability/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Pending inspections/ })).toBeVisible()
+  const pendingInspections = page.getByRole('link', { name: /Pending inspections/ })
+  await expect(pendingInspections).toBeVisible()
+  await expect(pendingInspections).toHaveAttribute('href', /live-map.*inspection=PENDING/)
   await expect(page.getByRole('heading', { name: 'Priority inspection queue' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Location-wise complaint distribution' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Location-wise complaint distribution' }),
+  ).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Recurrence trends' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
 
@@ -34,7 +38,7 @@ test('dashboard cards, distribution, recurrence trends, filters and cache invali
   await expect(page.getByText(/^Total reports: /)).not.toHaveText(totalText)
   await page.getByRole('link', { name: /Open complaints/ }).click()
   await expect(page).toHaveURL(/live-map.*city=Ghaziabad.*status=ACTIVE/)
-  await expect(page.getByText('Mohan Nagar Link Road, Ghaziabad')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mohan Nagar Link Road, Ghaziabad/ })).toBeVisible()
   await checkWidth(page)
 
   // Sign in as citizen, submit a CRITICAL report, verify Dashboard updates after write and reload
@@ -119,7 +123,10 @@ test('live map visualization modes, clustering, draggable pin, denied GPS, tile 
 
   await page.getByLabel('Search by road, landmark or city').fill('NoMatchingRoadXYZ')
   await expect(page.getByText('No matching road sites')).toBeVisible()
-  await page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: 'Reset filters' }).click()
+  await page
+    .getByRole('region', { name: 'Filters' })
+    .getByRole('button', { name: 'Reset filters' })
+    .click()
   await expect(page.getByText('Mohan Nagar Link Road, Ghaziabad')).toBeVisible()
   await checkWidth(page)
 
@@ -134,4 +141,31 @@ test('live map visualization modes, clustering, draggable pin, denied GPS, tile 
   await click(page, 'Filters')
   await expect(page.getByLabel('Filter by contractor')).toBeVisible()
   await checkWidth(page)
+})
+
+test('guest pin survives login and failed dashboard analytics can be retried', async ({ page }) => {
+  await page.route('**/*tile.openstreetmap.org/**', (route) => route.abort())
+  await page.goto('/report-damage?lat=28.61000&lon=77.30500')
+  await page.getByLabel(/Use a demo email/).selectOption('citizen@roadwatch.test')
+  await label(page, 'Password').fill(process.env.ROADWATCH_TEST_PASSWORD!)
+  await click(page, 'Log in')
+  await expect(label(page, 'Latitude')).toHaveValue('28.61000')
+  await expect(label(page, 'Longitude')).toHaveValue('77.30500')
+  await page.getByTestId('language-switcher').click()
+  await expect(page.getByRole('combobox', { name: 'सड़क खंड', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'नया स्थान दर्ज करें' })).toHaveCount(1)
+  await page.getByTestId('language-switcher').click()
+
+  const pattern = '**/api/analytics/overview*'
+  await page.route(pattern, (route) =>
+    route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+  )
+  await page.goto('/dashboard')
+  const alert = page.getByRole('alert').filter({ hasText: 'load road records' })
+  await expect(alert).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('link', { name: /Open complaints/ })).toBeVisible()
+  await page.unroute(pattern)
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('heading', { name: 'Road health distribution' })).toBeVisible()
+  await expect(alert).toHaveCount(0)
 })

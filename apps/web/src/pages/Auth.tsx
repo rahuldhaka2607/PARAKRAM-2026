@@ -19,6 +19,9 @@ export default function Auth({ register = false }: { register?: boolean }) {
   const nav = useNavigate()
   const location = useLocation()
   const from = pages.find((p) => p.path === location.state?.from)?.path ?? '/dashboard'
+  const search = typeof location.state?.search === 'string' && location.state.search.startsWith('?')
+    ? location.state.search : ''
+  const destination = { pathname: from, search }
   const client = useQueryClient()
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
@@ -27,7 +30,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
       api<{ user: User }>('/auth/' + (register ? 'register' : 'login'), 'POST', fields),
     onSuccess: ({ user }) => {
       setAccount(client, user)
-      nav(from, { replace: true })
+      nav(destination, { replace: true })
     },
   })
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -46,7 +49,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
     }
     enter.mutate(result.data)
   }
-  if (current) return <Navigate replace to={from} />
+  if (current) return <Navigate replace to={destination} />
   return (
     <main className="auth-screen">
       <section className="auth-content">
@@ -118,7 +121,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
             {register ? t('already_registered') : t('new_to_roadwatch')}{' '}
             <Link
               to={register ? '/login' : '/register'}
-              state={{ from }}
+              state={{ from, search }}
               className="text-link font-semibold"
             >
               {register ? t('login') : t('create_account')}

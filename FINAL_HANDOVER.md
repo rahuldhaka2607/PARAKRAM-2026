@@ -1,9 +1,20 @@
 # RoadWatch AI — Final Engineering Handover (`FINAL_HANDOVER.md`)
 
-**Project:** RoadWatch AI — *Every Repair Has a History.*  
-**Phase Status:** Phases 0–10 Complete (Full QA Integration Review & Return to GPT Codex)  
-**Handover Date:** 23 December 2026 (IST)  
-**Repository:** `https://github.com/rahuldhaka2607/PARAKRAM-2026` (Branch `main`)
+**Phase 11.2 · Final development handover**
+
+[RoadWatch AI on GitHub](https://github.com/rahuldhaka2607/PARAKRAM-2026/tree/main) · [Release evidence](FINAL_RELEASE_REPORT.md) · [Phase 12 hosting guide](DEPLOYMENT.md)
+
+The [audit](PHASE_11_AUDIT.md) describes the previous revision. Phase 11.2 consolidated the planned refinement work. The sequential release run passed the build, 17 Node/PostgreSQL tests, eight Python tests and 19 Chromium tests. The next step is a private staging deployment after the Phase 12 prompt. No public resources were created.
+
+For the demonstration, use `npm run dev:demo` and open `/demo`. The seven steps use labelled synthetic dates. For the role-by-role flow, use the [local account guide](README.md#local-demonstration). The [isolated regression](apps/api/test/refinement.test.ts) exercises fresh registration, a nearby report, independent support, assignment, photo evidence, verification, an 18-day follow-up, inspector confirmation and public outputs. Never backdate real records.
+
+**Behavior to preserve**
+
+- Public timelines and PDFs show permitted milestones. Free-text review details require staff access to the corresponding case. Keep public location fields free of personal information.
+- Receipt codes resolve to one complaint. Site-wide history lives on the road passport. Use `inspection=PENDING` for outstanding visits. The notification centre filters before paging with `filter`, `page` and `hasMore`.
+- Rates follow approved repair completion dates. Monthly observation counts follow observation dates. A warranty alert requires an observation inside the coverage interval. Assignment preserves pending recurrence review. The measured interval is time until observed damage.
+
+The architecture and command reference below retain the earlier handover. Use the release report for current verification.
 
 ---
 
@@ -106,7 +117,7 @@ PARAKRAM-2026/
 
 ## 4. Database Models
 
-Defined in [apps/api/prisma/schema.prisma](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/api/prisma/schema.prisma) across **8 applied non-destructive migrations** (`20261101000000_foundation` through `20261222050000_phase8_notifications`):
+Defined in [apps/api/prisma/schema.prisma](apps/api/prisma/schema.prisma) across **8 applied non-destructive migrations** (`20261101000000_foundation` through `20261222050000_phase8_notifications`):
 
 - **Enums (13):** `Dataset`, `Origin`, `ReportStatus`, `Role`, `WorkStatus`, `RecurrenceStatus`, `Severity`, `NotificationCategory`, `ClaimStatus`, `Decision`, `CitizenFeedbackOutcome`, `ImageAnalysisStatus`, `ReuseReviewStatus`.
 - **Models (14):**
@@ -181,22 +192,18 @@ Defined in [apps/api/prisma/schema.prisma](file:///c:/Users/rahul/Desktop/PARAKR
 
 ---
 
-## 7. Partially Completed Features
+## 7. Operational limits
 
-1. **Pretrained Road-Damage Detector Model Weights:** The FastAPI detector pipeline (`services/vision/app/detector.py`) supports loading a verified ONNX model + metadata manifest (`VISION_MODEL_PATH`, `VISION_MODEL_MANIFEST`), but **no trained weights are bundled in Git**. By design, `/health` reports `detectorLoaded: false` and the UI displays `"Detection unavailable"` while preserving full manual classification and quality measurement.
-2. **External Production Cloud Object Storage:** Binary evidence/documents currently store on local filesystem (`UPLOAD_DIR=.local/uploads`). Production deployment guides reference external cloud object storage (e.g., Cloudinary / S3), which is not yet implemented as a storage adapter.
-3. **Partial Hindi Translation Coverage on Deep Technical Sub-Panels:** Navigation, forms, buttons, validation alerts, status/severity badges, dashboard labels, tracking, guided demo, and notifications translate cleanly; deeper Phase 6/7 factor-by-factor breakdown descriptions in `HealthAndRiskCard.tsx`, `Analytics.tsx`, and `Accountability.tsx` remain in English.
-4. **Live OpenStreetMap Tile Reachability Dependent on Network:** Online raster tiles rely on public `tile.openstreetmap.org`; offline/blocked environments intentionally switch to the accessible Road Sites fallback list.
+- The detector requires verified weights and a manifest. OpenCV measurements and manual reporting work independently.
+- Uploaded evidence needs private durable storage at `UPLOAD_DIR`. The current implementation uses a filesystem.
+- The audited Hindi labels and explanations have been translated. User text, exports and some technical messages can still appear in English.
+- Map tiles depend on the presentation network. List navigation, coordinates and retry remain available offline.
 
----
+## 8. Hosting and maintenance notes
 
-## 8. Known Bugs & Technical Debt
-
-1. **`trust proxy` Not Configured for Production Reverse Proxies ([app.ts](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/api/src/app.ts)):** When hosted behind Nginx/ALB/Cloudflare, `app.set('trust proxy', 1)` should be configured so `express-rate-limit` (`auth.ts`) keys per client IP instead of the proxy IP.
-2. **Stale Uncompleted Seed Inspection on Closed Demo Corridor (`Indirapuram Main Road`, `seed.ts`):** `Indirapuram Main Road` (`REPAIRED`) retains an uncompleted past scheduled inspection in the demo dataset (leaving `1 day overdue` visible intentionally for Phase 6/7/9 overdue inspection testing).
-3. **Admin User Row Local `role` Select Desync ([Admin.tsx](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/web/src/pages/Admin.tsx)):** Changing a user row's dropdown to another role and receiving a `409` ("Reassign open complaints first") leaves the local select state visually altered until page refresh.
-4. **Windows E2E Temp Directory Cleanup (`.local/e2e-*`):** Playwright's process termination on Windows can leave `.local/e2e-*` temp Postgres folders after interrupted runs; cleanup before runs removes them safely without touching `.local/pg17`.
-5. **Prisma WebAssembly Engine Warning:** `@prisma/schema-engine-wasm` emits Node `ExperimentalWarning: Importing WebAssembly module instances` on migrations/startup in Node `24+`/`26`.
+- Set `TRUST_PROXY_HOPS` only after checking ingress paths and forwarding headers. Direct connections default to zero.
+- Check Windows cleanup of temporary E2E PostgreSQL directories after interrupted runs. The pinned Prisma migration runner can emit a WebAssembly experimental warning.
+- The earlier handover flagged the admin role selector after a rejected update. If an update fails, reload the account to verify its persisted role. This specific visual edge case was outside the Phase 11.1 register.
 
 ---
 
@@ -211,9 +218,9 @@ Defined in [apps/api/prisma/schema.prisma](file:///c:/Users/rahul/Desktop/PARAKR
 
 ## 10. Environment Variable Names
 
-See [.env.example](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/.env.example) for template structure (keep actual secrets strictly in untracked local `.env` or deployment secret managers — **never commit values**):
+See [.env.example](.env.example) for template structure (keep actual secrets strictly in untracked local `.env` or deployment secret managers — **never commit values**):
 
-- **Core Services & Storage:** `DATABASE_URL`, `DATABASE_PORT`, `DATASET` (`live` | `demo`), `API_PORT`, `VISION_PORT`, `VISION_TIMEOUT_MS`, `WEB_PORT`, `UPLOAD_DIR`, `NODE_ENV` (`development` | `test` | `production`), `APP_ORIGIN`
+- **Core Services & Storage:** `TRUST_PROXY_HOPS`, `DATABASE_URL`, `DATABASE_PORT`, `DATASET` (`live` | `demo`), `API_PORT`, `VISION_PORT`, `VISION_TIMEOUT_MS`, `WEB_PORT`, `UPLOAD_DIR`, `NODE_ENV` (`development` | `test` | `production`), `APP_ORIGIN`
 - **Security & Bootstrap Credentials (Private):** `JWT_SECRET` (>= 32 chars in production), `DEMO_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `POSTGRES_PASSWORD`
 - **Prototype Thresholds & Health Weights:** `NEARBY_RADIUS_M`, `VERY_EARLY_DAYS`, `EARLY_DAYS`, `MODERATE_DAYS`, `HEALTH_WEIGHT_SEVERITY`, `HEALTH_WEIGHT_RECURRENCE`, `HEALTH_WEIGHT_DELAY`, `HEALTH_WEIGHT_DENSITY`, `HEALTH_WEIGHT_INSPECTION` (weights must sum to `100`; threshold days must strictly increase)
 - **Optional Vision & Testing Overrides:** `VISION_MODEL_PATH`, `VISION_MODEL_MANIFEST`, `CHROMIUM_PATH`, `ROADWATCH_TEST_PASSWORD` (E2E test password injected in `playwright.config.ts`)
@@ -261,7 +268,7 @@ On first `npm run dev:demo`, `scripts/dev.mjs` reads `DEMO_PASSWORD` from privat
 
 ---
 
-## 14. Latest Verified Test & Build Results (Phase 10 Release Check)
+## 14. Historical Phase 10 checks
 
 Executed on Windows 11 (`Node v26.15.1`, `Python 3.15.1`, `.local/pg17` & isolated test clusters):
 
@@ -274,26 +281,15 @@ Executed on Windows 11 (`Node v26.15.1`, `Python 3.15.1`, `.local/pg17` & isolat
 
 ---
 
-## 15. Remaining Deployment Requirements
+## 15. Deployment requirements
 
-1. **Managed PostgreSQL 17:** Provision managed PostgreSQL 17, set strong `DATABASE_URL` in server environment, and run non-destructive migrations via Prisma (`npx prisma migrate deploy` inside `apps/api`).
-2. **HTTPS Reverse Proxy & Origin Settings:** Serve Web static build (`apps/web/dist`) and Express API (`apps/api/dist`) behind a single HTTPS domain (`APP_ORIGIN=https://<your-domain>` without trailing slash), set `NODE_ENV=production`, `DATASET=live`, strong >= 32-char `JWT_SECRET`, and configure `app.set('trust proxy', 1)` if behind a proxy so `__Host-roadwatch` `Secure` cookies and rate limiters operate properly.
-3. **Persistent Media & Vision Runtime:** Mount durable volume for `UPLOAD_DIR` (or swap `evidence.ts`/`accountability.ts` storage adapter to cloud object storage) and deploy `services/vision` behind internal loopback/VPC networking (`VISION_PORT`).
-4. **Optional Model Attachment:** If enabling neural damage bounding boxes, attach verified ONNX weights + `.json` manifest (`VISION_MODEL_PATH`, `VISION_MODEL_MANIFEST`).
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the same-origin HTTPS proxy, production-only environment variables, PostgreSQL migrations, private volume, first administrator and optional FastAPI process. Check the compiled build against the staging origin before public access.
 
----
+## 16. Release decision
 
-## 16. Recommended Improvements for GPT Codex Final Refinement
+See the [Phase 11.2 report](FINAL_RELEASE_REPORT.md). Phases 11.3 through 11.10 are cancelled. Hosting and public acceptance remain separate Phase 12 tasks.
 
-1. Set `app.set('trust proxy', 1)` conditionally in production in [app.ts](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/api/src/app.ts).
-2. Add a cloud object storage adapter option (e.g., S3/Cloudinary) alongside local disk storage in [evidence.ts](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/api/src/evidence.ts).
-3. Complete Hindi translation keys for remaining deep analytics sub-clauses in [HealthAndRiskCard.tsx](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/web/src/components/HealthAndRiskCard.tsx) and [Analytics.tsx](file:///c:/Users/rahul/Desktop/PARAKRAM%202026/PARAKRAM-2026/apps/web/src/pages/Analytics.tsx).
-4. Add Playwright `globalTeardown` to prune orphaned Windows `.local/e2e-*` directories automatically on E2E exit.
-5. Add ESLint + Vitest unit tests for pure UI formatting helpers if expanding frontend test coverage beyond Playwright E2E.
-
----
-
-## 17. Latest Git Commit Information
+## 17. Historical commit information through Phase 9
 
 - **Repository:** `https://github.com/rahuldhaka2607/PARAKRAM-2026` (`branch: main`)
 - **Latest Verified Phase Commit Prior to Phase 10 Final Commit:**

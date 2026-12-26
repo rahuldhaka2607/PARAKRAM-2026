@@ -1,0 +1,78 @@
+# RoadWatch AI · Phase 12 hosting guide
+
+Phase 11.2 prepared the existing application for hosting. No infrastructure has been provisioned. Start with a private staging origin and an empty staging database. Use isolated synthetic records for the acceptance checks. Keep the guided demo in local development.
+
+## Hosting layout
+
+A small Linux host with persistent disk can serve the built web client, run Express and optionally run FastAPI. Use a dedicated PostgreSQL 17 database on private networking or a managed PostgreSQL service with TLS. For a low-cost trial, compare a free compute allowance plus a persistent disk with a managed PostgreSQL free tier such as Neon or Supabase. Check the provider's current volume persistence, sleep, region, storage, backup and connection limits. A static-only host cannot run this stack. An ephemeral app filesystem loses uploads on redeploy.
+
+Use one public HTTPS origin. Only the reverse proxy listens publicly. Keep Express and optional vision in the **same network namespace as their callers**. Express binds to loopback and the API contacts FastAPI on loopback. On a container platform the ingress process must share the API's network namespace or relay traffic locally. A separate remote vision URL is not supported by the current client. Keep the database, file volume and service ports private.
+
+## Build and migrate
+
+1. Pin the reviewed Git revision. Use Node 24.5+ and npm in a Linux build environment matching the runtime CPU and OS for Sharp and bcrypt. Use a non-root service account. From the root run `npm ci --include=dev` and then `npm run build`. This generates Prisma, builds contracts, compiles the API and produces the static SPA. Keep the workspace layout, installed dependencies and built packages. The API needs `packages/contracts/dist` and its generated Prisma runtime.
+2. Back up the target database and private media together. Test recovery in a separate environment before an upgrade. A new database must be empty. Use a direct database connection with migration privileges for the one-time job. Inject `DATABASE_URL` through the runner's secret store. Never print the URL or pass it as a shell argument.
+3. Apply the eight existing migration directories once per release before admitting traffic. The command below invokes the repository's Prisma WebAssembly runner from the root. The job needs the migration files, schema and development dependencies. The second run should report zero pending migrations. Stop on failure and check the migration history. Do not reset the database or use schema push.
+
+```sh
+node --input-type=module -e 'import { migrate } from "./scripts/migrate.mjs"; const result = await migrate(process.env.DATABASE_URL); console.log(result.appliedMigrationNames.length)'
+```
+
+4. Start the API with the restricted application database account. Run `node apps/api/dist/index.js` under a supervisor from the workspace root. The compiled entry point reads the process environment directly. The development launcher, automatic demo seeding and `admin:create` are disabled in production.
+5. For first access, have the designated administrator self-register via restricted staging or private production ingress. Have an authorized database operator verify identity and elevate that specific active live account to `ADMINISTRATOR` in an audited transaction. Check the ID, dataset and origin and require exactly one affected row. Revoke existing sessions and sign in again. Assign the other staff roles through the admin UI. Keep public registration citizen-only.
+
+## Runtime configuration
+
+| Variable | Setting |
+| --- | --- |
+| `NODE_ENV` and `DATASET` | Set `production` and `live` explicitly. Use separate databases, keys and media for demo, staging and production. |
+| `DATABASE_URL` | Dedicated PostgreSQL connection string from the secret store. Enforce TLS certificate verification for managed connections. Set pool sizes to stay inside the provider limit. |
+| `JWT_SECRET` | Private high-entropy random value of at least 32 characters. Keep stable across restarts. Rotation invalidates sessions. |
+| `APP_ORIGIN` | Exact canonical HTTPS origin, for example `https://roads.example.org`. No path or trailing slash. This governs write checks and PDF passport destinations. |
+| `API_PORT` | Required. Choose an unused loopback port, conventionally `4100`. Route `/api/` there with the prefix intact. |
+| `UPLOAD_DIR` | Required absolute path on a persistent private mount, writable by the service account. Create it before startup with restrictive permissions. Store photos and documents outside the web root. |
+| `VISION_PORT` | Required even when the worker is absent. Conventionally `8100`. Keep this port private. |
+| `VISION_TIMEOUT_MS` | Optional, defaults to `5000`. Unavailable analysis must leave manual submission usable. |
+| `TRUST_PROXY_HOPS` | Defaults to `0`. Use `1` only for exactly one trusted proxy on every path that overwrites forwarding headers. Check the real ingress path before changing it. |
+| Optional policy inputs | See [.env.example](.env.example) for proximity, ordered recurrence thresholds and five health weights totaling 100. No database, model or signing credentials belong in `VITE_*` variables. |
+
+## HTTPS and files
+
+Serve `apps/web/dist` with SPA history fallback. An example Nginx location configuration inside the site's TLS server block follows. Configure the certificate, canonical host, HTTP-to-HTTPS redirect and security headers at the edge. Replace the paths and ports with the actual deployment values.
+
+```nginx
+root /srv/roadwatch/apps/web/dist;
+location /api/ {
+    client_max_body_size 6m;
+    proxy_pass http://127.0.0.1:4100;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_read_timeout 35s;
+}
+location / {
+    try_files $uri $uri/ /index.html;
+}
+```
+
+This example assumes a single direct proxy. Keep API responses uncached and pass cookies and Origin headers unchanged. Check `Secure`, `HttpOnly`, `SameSite=Lax` and the `__Host-` cookie prefix over TLS. Confirm per-client login throttling. The in-memory rate limiter is per process. Start with a single API instance. Multiple replicas require shared storage and a coordinated throttling plan.
+
+The proxy allowance includes multipart overhead. The API enforces 5 MiB per image, checks up to 24 megapixels and re-encodes JPEG/PNG/WebP input. Private PDF attachments need a content scanning and retention policy before accepting untrusted uploads. The built-in PDF signature check alone does not classify content safety. Serve attachments through authorized API routes only. Monitor disk use, test file restores and preserve the dataset subdirectories.
+
+## Optional vision
+
+Use Python 3.12 with a virtual environment. From the repository root install `services/vision/requirements.txt` in that environment. Start the service from `services/vision` with the same virtual environment active.
+
+```sh
+python -m uvicorn app.main:app --host 127.0.0.1 --port "$VISION_PORT"
+```
+
+Keep `VISION_MODEL_PATH` and `VISION_MODEL_MANIFEST` unset without validated weights. OpenCV measures photo quality and geometric alignment. A missing detector is expected. Validate the health response and try an image with vision stopped. Map tiles also depend on external access. Check provider policy, attribution and capacity on the target network and verify offline list navigation.
+
+## Acceptance and recovery
+
+- Verify `GET /api/health` returns 200, `dataset=live`, `database=true` and `storage=true`. A missing optional service can report `vision=false`. Confirm that the demo story and demo accounts are inaccessible.
+- Test a direct SPA reload, mobile HTTPS GPS and login return, role denial, logout, upload, authorized read and restart persistence. Scan a real QR code against the deployed origin. Check the public passport and PDF for private markers with a separate signed-out browser. Confirm the review and recurrence workflow against isolated staging data.
+- Check backups, restore, monitoring, rate limits, secret rotation, request size limits, sanitized logs and outage alerts before public access. Collect response time and memory measurements for image analysis, exports and large histories.
+- If a release fails, stop incoming writes, preserve diagnostic information without credentials and revert to the last compatible application build. If the schema is incompatible, recover the matched database and media snapshot in isolation, reconcile any intervening writes and verify the recovered stack before switching traffic.

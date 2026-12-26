@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import L from 'leaflet'
@@ -14,7 +15,6 @@ import {
   History,
 } from 'lucide-react'
 import {
-  severityLabels,
   type Severity,
   type Site,
 } from '@roadwatch/contracts'
@@ -134,7 +134,8 @@ function legendEntries(mode: MapMode): { color: string; label: string }[] {
 
 const defaultCentre: L.LatLngTuple = [28.62, 77.33]
 
-function buildPopupElement(site: Site): HTMLElement {
+function buildPopupElement(site: Site, {lang, severityLabel, healthBandLabel}: ReturnType<typeof useI18n>): HTMLElement {
+  const hi = lang === 'hi'
   const wrap = document.createElement('div')
   wrap.className = 'text-xs leading-relaxed min-w-[200px]'
 
@@ -152,7 +153,9 @@ function buildPopupElement(site: Site): HTMLElement {
 
   const stats = document.createElement('p')
   stats.className = 'mt-1.5 text-slate-700'
-  stats.textContent = `Severity: ${severityLabels[site.severity ?? 'MEDIUM']} · Open: ${site.openDefects ?? 0} · Recurrences: ${site.confirmedRecurrences ?? 0} · Repairs: ${site.approvedRepairs ?? 0}`
+  stats.textContent = hi
+    ? `गंभीरता ${severityLabel(site.severity ?? 'MEDIUM')} · लंबित ${site.openDefects ?? 0} · पुनरावृत्ति ${site.confirmedRecurrences ?? 0} · मरम्मत ${site.approvedRepairs ?? 0}`
+    : `Severity: ${severityLabel(site.severity ?? 'MEDIUM')} · Open: ${site.openDefects ?? 0} · Recurrences: ${site.confirmedRecurrences ?? 0} · Repairs: ${site.approvedRepairs ?? 0}`
   wrap.appendChild(stats)
 
   if (site.healthLabel) {
@@ -160,8 +163,8 @@ function buildPopupElement(site: Site): HTMLElement {
     health.className = 'mt-1 text-slate-700'
     health.textContent =
       site.healthScore != null
-        ? `Road health: ${site.healthScore}/100 (${site.healthLabel})`
-        : `Road health: ${site.healthLabel}`
+        ? `${hi ? 'सड़क स्वास्थ्य' : 'Road health:'} ${site.healthScore}/100 (${healthBandLabel(site.healthLabel)})`
+        : `${hi ? 'सड़क स्वास्थ्य' : 'Road health:'} ${healthBandLabel(site.healthLabel)}`
     wrap.appendChild(health)
   }
 
@@ -169,12 +172,12 @@ function buildPopupElement(site: Site): HTMLElement {
   links.className = 'flex gap-3 mt-2 font-semibold'
   const histLink = document.createElement('a')
   histLink.href = `/road-history?site=${site.id}`
-  histLink.textContent = 'Road history →'
+  histLink.textContent = hi ? 'सड़क का इतिहास →' : 'Road history →'
   links.appendChild(histLink)
 
   const repLink = document.createElement('a')
   repLink.href = `/report-damage?site=${site.id}`
-  repLink.textContent = 'Report here'
+  repLink.textContent = hi ? 'यहाँ रिपोर्ट करें' : 'Report here'
   links.appendChild(repLink)
 
   wrap.appendChild(links)
@@ -206,6 +209,14 @@ function RoadMap({
   fullscreen: boolean
   onToggleFullscreen: () => void
 }) {
+  const labels = useI18n()
+  function siteTooltip(site: Site) {
+    const label = document.createElement('span')
+    const seed = site.origin === 'seeded' ? ' · ' + labels.roadLabel('Demo seed') : ''
+    label.textContent = site.road + ', ' + site.city + seed
+    return label
+  }
+  const hi = labels.lang === 'hi'
   const containerRef = useRef<HTMLDivElement>(null)
   const element = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
@@ -308,10 +319,8 @@ function RoadMap({
             fillOpacity: 0.92,
             radius: s.id === selected?.id ? style.radius + 3 : style.radius,
           })
-          marker.bindTooltip(
-            `${s.road}, ${s.city}${s.origin === 'seeded' ? ' · Demo seed' : ''}`,
-          )
-          marker.bindPopup(buildPopupElement(s))
+          marker.bindTooltip(siteTooltip(s))
+          marker.bindPopup(buildPopupElement(s, labels))
           marker.on('click', () => onSelectRef.current(s.id))
           marker.addTo(group)
         }
@@ -350,8 +359,8 @@ function RoadMap({
             fillOpacity: 0.92,
             radius: s.id === selected?.id ? style.radius + 3 : style.radius,
           })
-          marker.bindTooltip(`${s.road}, ${s.city}${s.origin === 'seeded' ? ' · Demo seed' : ''}`)
-          marker.bindPopup(buildPopupElement(s))
+          marker.bindTooltip(siteTooltip(s))
+          marker.bindPopup(buildPopupElement(s, labels))
           marker.on('click', () => onSelectRef.current(s.id))
           marker.addTo(group)
         } else {
@@ -373,7 +382,7 @@ function RoadMap({
           })
           const clusterMarker = L.marker([avgLat, avgLon], { icon })
           clusterMarker.bindTooltip(
-            `${members.length} road sites in cluster (click to zoom in)`,
+            hi ? `${members.length} सड़क स्थल (ज़ूम करें)` : `${members.length} road sites in cluster (click to zoom in)`,
           )
           clusterMarker.on('click', () => {
             const bounds = L.latLngBounds(members.map((m) => [m.latitude, m.longitude]))
@@ -389,7 +398,7 @@ function RoadMap({
     return () => {
       map.off('zoomend', renderMarkers)
     }
-  }, [sites, selected, mode, clusterEnabled, attempt])
+  }, [sites, selected, mode, clusterEnabled, attempt, hi])
 
   // Render GPS current location and draggable picker pin.
   useEffect(() => {
@@ -421,7 +430,7 @@ function RoadMap({
 
     if (pickedCoords) {
       const pin = L.marker([pickedCoords.lat, pickedCoords.lon], { draggable: true })
-      pin.bindTooltip('Drag pin to adjust location', { permanent: false })
+      pin.bindTooltip(hi ? 'स्थान बदलने के लिए पिन खींचें' : 'Drag pin to adjust location', { permanent: false })
       pin.on('dragend', () => {
         const ll = pin.getLatLng()
         onPickRef.current({
@@ -431,7 +440,7 @@ function RoadMap({
       })
       pin.addTo(overlays)
     }
-  }, [gpsCoords, pickedCoords, attempt])
+  }, [gpsCoords, pickedCoords, attempt, hi])
 
   useEffect(() => {
     if (gpsCoords && mapRef.current) {
@@ -455,7 +464,7 @@ function RoadMap({
         ref={element}
         inert={offline}
         className={'absolute inset-0 ' + (pickMode ? 'cursor-crosshair' : '')}
-        aria-label="Road sites map"
+        aria-label={hi ? 'सड़क स्थलों का नक्शा' : 'Road sites map'}
       />
       <div className="absolute top-3 right-3 z-[1002] flex gap-2">
         <Button
@@ -463,20 +472,20 @@ function RoadMap({
           size="sm"
           variant="outline"
           className="bg-card/95 backdrop-blur"
-          aria-label={fullscreen ? 'Exit full screen' : 'Full screen map'}
+          aria-label={hi ? (fullscreen ? 'पूर्ण स्क्रीन से बाहर निकलें' : 'पूर्ण स्क्रीन') : fullscreen ? 'Exit full screen' : 'Full screen map'}
           onClick={onToggleFullscreen}
         >
           {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          <span className="hidden sm:inline">{fullscreen ? 'Exit full screen' : 'Full screen'}</span>
+          <span className="hidden sm:inline">{hi ? (fullscreen ? 'पूर्ण स्क्रीन से बाहर निकलें' : 'पूर्ण स्क्रीन') : fullscreen ? 'Exit full screen' : 'Full screen'}</span>
         </Button>
       </div>
 
       {offline && (
         <div className="absolute inset-0 bg-card z-[1001] grid place-items-center p-4">
           <Empty
-            title="Map tiles unavailable"
+            title={hi ? 'नक्शा उपलब्ध नहीं है' : 'Map tiles unavailable'}
             icon={<Scene index={3} />}
-            description="OpenStreetMap could not load. You can still browse recorded sites, filters, coordinates and road history in the list."
+            description={hi ? 'सूची में सड़कें, निर्देशांक और इतिहास देखें। फ़िल्टर का उपयोग भी कर सकते हैं।' : 'OpenStreetMap could not load. You can still browse recorded sites, filters, coordinates and road history in the list.'}
           >
             <Button
               variant="outline"
@@ -487,7 +496,7 @@ function RoadMap({
               }}
             >
               <RefreshCw />
-              Retry map
+              {hi ? 'नक्शा पुनः लोड करें' : 'Retry map'}
             </Button>
           </Empty>
         </div>
@@ -497,6 +506,9 @@ function RoadMap({
 }
 
 export default function MapPage() {
+  const { lang, roadLabel, severityLabel, healthBandLabel } = useI18n()
+  const hi = lang === 'hi'
+  const modesHi = {standard:'सड़क नक्शा',severity:'गंभीरता',recurrence:'पुनरावृत्ति',priority:'निरीक्षण प्राथमिकता',health:'सड़क स्वास्थ्य'}
   const [params, setParams] = useSearchParams()
   const { data: user } = useSession()
   const filters = readFilters(params)
@@ -541,7 +553,7 @@ export default function MapPage() {
   const locateUser = () => {
     setGpsError('')
     if (!navigator.geolocation) {
-      setGpsError('Geolocation is unavailable in this browser. Pick a point on the map or use the site list.')
+      setGpsError(hi ? 'स्थान उपलब्ध नहीं है। नक्शे या सूची से स्थान चुनें।' : 'Geolocation is unavailable in this browser. Pick a point on the map or use the site list.')
       return
     }
     setLocating(true)
@@ -558,7 +570,7 @@ export default function MapPage() {
       },
       () => {
         setGpsError(
-          'Location permission denied or unavailable. Click "Pick location on map" or select a site from the list.',
+          hi ? 'स्थान की अनुमति नहीं है या स्थान उपलब्ध नहीं है। नक्शे या सूची से चुनें।' : 'Location permission denied or unavailable. Click "Pick location on map" or select a site from the list.',
         )
         setLocating(false)
       },
@@ -580,15 +592,15 @@ export default function MapPage() {
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-2.5 sm:gap-4">
       <Heading
-        title="Live Road Map"
-        description="Explore road defects, repair cycles and recurrence hotspots across tracked sites."
+        title={hi ? 'लाइव सड़क नक्शा' : 'Live Road Map'}
+        description={hi ? 'सड़क क्षति, मरम्मत और पुनरावृत्ति के स्थान देखें।' : 'Explore road defects, repair cycles and recurrence hotspots across tracked sites.'}
       >
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 sm:w-auto sm:flex sm:flex-wrap gap-2 max-sm:[&>[data-slot=button]]:px-1 max-sm:[&>[data-slot=button]]:text-xs max-sm:[&>a]:col-span-2">
           <Button type="button" variant="outline" size="sm" onClick={locateUser} disabled={locating}>
             <LocateFixed />
-            {locating ? 'Locating…' : 'Use GPS location'}
+            {hi ? (locating ? 'खोज जारी…' : 'GPS से खोजें') : locating ? 'Locating…' : 'Use GPS location'}
           </Button>
           <Button
             type="button"
@@ -597,7 +609,7 @@ export default function MapPage() {
             onClick={togglePickMode}
           >
             <Crosshair />
-            {pickMode ? 'Dragging pin active' : 'Pick location on map'}
+            {hi ? (pickMode ? 'पिन सक्रिय' : 'नक्शे पर चुनें') : pickMode ? 'Dragging pin active' : 'Pick location on map'}
           </Button>
           {(!user || user.role === 'CITIZEN') && (
             <Button size="sm" asChild>
@@ -611,7 +623,7 @@ export default function MapPage() {
                 }
               >
                 <Camera />
-                Report Damage
+                {hi ? 'क्षति दर्ज करें' : 'Report Damage'}
               </Link>
             </Button>
           )}
@@ -630,18 +642,18 @@ export default function MapPage() {
       <ErrorText error={gpsError} />
 
       {pickedCoords && (
-        <div className="panel p-3.5 flex flex-wrap items-center justify-between gap-3 text-sm bg-soft/60">
+        <div className="panel p-2 sm:p-3.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-1.5 max-sm:[&_button]:text-xs max-sm:[&_button]:px-1 max-sm:[&_button]:h-9 text-sm bg-soft/60">
           <div>
-            <b>Selected coordinates:</b> {pickedCoords.lat.toFixed(5)}, {pickedCoords.lon.toFixed(5)}
+            <b>{hi ? 'चुने हुए निर्देशांक' : 'Selected coordinates:'}</b> {pickedCoords.lat.toFixed(5)}, {pickedCoords.lon.toFixed(5)}
             <span className="text-muted text-xs block sm:inline sm:ml-2">
-              Drag the pin on the map or click the map to reposition.
+              {hi ? 'स्थान बदलने के लिए पिन खींचें या नक्शे पर टैप करें।' : 'Drag the pin on the map or click the map to reposition.'}
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
             {(!user || user.role === 'CITIZEN') && (
               <Button size="sm" asChild>
                 <Link to={`/report-damage?lat=${pickedCoords.lat}&lon=${pickedCoords.lon}`}>
-                  Report at this location →
+                  {hi ? 'यहाँ रिपोर्ट करें →' : 'Report at this location →'}
                 </Link>
               </Button>
             )}
@@ -654,16 +666,16 @@ export default function MapPage() {
                 setPickMode(false)
               }}
             >
-              Clear pin
+              {hi ? 'पिन हटाएँ' : 'Clear pin'}
             </Button>
           </div>
         </div>
       )}
 
-      <section className="panel p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Map visualization mode">
-          <span className="text-xs font-semibold text-muted flex items-center gap-1 mr-1">
-            <Layers size={14} /> View:
+      <section className="panel p-2 sm:p-3.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-1.5 max-sm:[&_button]:text-xs max-sm:[&_button]:px-1 max-sm:[&_button]:h-9">
+        <div className="contents sm:flex sm:flex-wrap items-center gap-1.5" role="group" aria-label={hi ? 'नक्शे का दृश्य' : 'Map visualization mode'}>
+          <span className="text-xs font-semibold text-muted hidden sm:flex items-center gap-1 mr-1">
+            <Layers size={14} /> {hi ? 'दृश्य' : 'View:'}
           </span>
           {modeInfo.map((m) => (
             <Button
@@ -674,7 +686,7 @@ export default function MapPage() {
               variant={mode === m.id ? 'default' : 'outline'}
               onClick={() => setMode(m.id)}
             >
-              {m.label}
+              {hi ? modesHi[m.id] : m.label}
             </Button>
           ))}
         </div>
@@ -685,7 +697,7 @@ export default function MapPage() {
           aria-pressed={clusterEnabled}
           onClick={() => setClusterEnabled((v) => !v)}
         >
-          {clusterEnabled ? 'Clustering: On' : 'Clustering: Off'}
+          {hi ? (clusterEnabled ? 'समूह चालू' : 'समूह बंद') : clusterEnabled ? 'Clustering: On' : 'Clustering: Off'}
         </Button>
       </section>
 
@@ -714,7 +726,7 @@ export default function MapPage() {
 
             <section className="panel p-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
               <span className="font-semibold text-muted">
-                Legend ({modeInfo.find((m) => m.id === mode)?.label}):
+                {hi ? 'संकेत' : 'Legend'} ({hi ? modesHi[mode] : modeInfo.find((m) => m.id === mode)?.label}):
               </span>
               {legend.map((item) => (
                 <span key={item.label} className="inline-flex items-center gap-1.5">
@@ -722,7 +734,7 @@ export default function MapPage() {
                     className="size-3 rounded-full border border-white shadow-xs shrink-0"
                     style={{ background: item.color }}
                   />
-                  {item.label}
+                  {roadLabel(item.label)}
                 </span>
               ))}
             </section>
@@ -730,7 +742,7 @@ export default function MapPage() {
 
           <section className="panel">
             <div className="panel-head border-b border-line">
-              <h3>Road sites</h3>
+              <h3>{hi ? 'सड़क स्थल' : 'Road sites'}</h3>
               <span className="text-sm text-muted">{sites.length.toLocaleString('en-IN')}</span>
             </div>
 
@@ -742,38 +754,46 @@ export default function MapPage() {
                       {selectedSite.road}, {selectedSite.city}
                     </h4>
                     <p className="text-muted mt-0.5">
-                      {selectedSite.landmark || 'No landmark'}
+                      {selectedSite.landmark || (hi ? 'कोई पहचान चिह्न नहीं' : 'No landmark')}
                       {selectedSite.direction ? ` · ${selectedSite.direction}` : ''}
                     </p>
                   </div>
                   <span className="tag">
-                    {severityLabels[selectedSite.severity ?? 'MEDIUM']}
+                    {severityLabel(selectedSite.severity ?? 'MEDIUM')}
                   </span>
                 </div>
                 <p className="text-muted">
-                  Open: {selectedSite.openDefects ?? 0} · Confirmed recurrences:{' '}
-                  {selectedSite.confirmedRecurrences ?? 0} · Repairs:{' '}
+                  {hi ? 'लंबित' : 'Open:'} {selectedSite.openDefects ?? 0} · {hi ? 'पुष्ट पुनरावृत्तियाँ' : 'Confirmed recurrences:'}{' '}
+                  {selectedSite.confirmedRecurrences ?? 0} · {hi ? 'मरम्मत' : 'Repairs:'}{' '}
                   {selectedSite.approvedRepairs ?? 0}
                 </p>
                 {selectedSite.healthLabel && (
                   <div className="grid gap-1">
                     <p>
-                      Road health:{' '}
+                      {hi ? 'सड़क स्वास्थ्य' : 'Road health:'}{' '}
                       <b>
                         {selectedSite.healthScore != null
-                          ? `${selectedSite.healthScore}/100 (${selectedSite.healthLabel})`
-                          : selectedSite.healthLabel}
+                          ? `${selectedSite.healthScore}/100 (${healthBandLabel(selectedSite.healthLabel)})`
+                          : healthBandLabel(selectedSite.healthLabel)}
                       </b>
                     </p>
                     <p className="text-[11px] text-muted">
-                      Prototype report-based indicator; not a certified engineering assessment.
+                      {hi ? 'यह अंक रिपोर्ट पर आधारित है। यह प्रमाणित इंजीनियरिंग आकलन नहीं है।' : 'This indicator uses submitted reports. It is not a certified engineering assessment.'}
                     </p>
                   </div>
                 )}
                 {selectedSite.inspectionRisk && (
                   <p className="text-ink">
-                    Inspection risk: <b>{selectedSite.inspectionRisk.score}/100</b> (
-                    {selectedSite.inspectionRisk.level}) — {selectedSite.inspectionRisk.summary}
+                    {hi ? 'निरीक्षण जोखिम' : 'Inspection risk:'} <b>{selectedSite.inspectionRisk.score}/100</b> (
+                    {roadLabel(selectedSite.inspectionRisk.level)}){' — '}
+                    {hi
+                      ? selectedSite.inspectionRisk.factors
+                          .filter((factor) => factor.points > 0)
+                          .sort((a,b) => b.points - a.points)
+                          .slice(0, 3)
+                          .map((factor) => roadLabel(factor.label) + ' (' + factor.points + '/' + factor.maxPoints + ')')
+                          .join(', ') || 'कोई सक्रिय जोखिम कारक नहीं'
+                      : selectedSite.inspectionRisk.summary}
                   </p>
                 )}
                 {selectedSite.priority && (
@@ -787,20 +807,20 @@ export default function MapPage() {
                     to={'/road-history?site=' + selectedSite.id}
                   >
                     <History size={14} />
-                    Open selected road history →
+                    {hi ? 'सड़क इतिहास देखें →' : 'Open selected road history →'}
                   </Link>
                   <Link
                     className="text-link font-semibold"
                     to={'/roads/' + selectedSite.id}
                   >
-                    Public passport →
+                    {hi ? 'सार्वजनिक पासपोर्ट →' : 'Public passport →'}
                   </Link>
                   {isStaff && (
                     <Link
                       className="text-link font-semibold"
                       to={withFilters('/my-reports', filters, { siteId: selectedSite.id })}
                     >
-                      Inspect cases →
+                      {hi ? 'मामले देखें →' : 'Inspect cases →'}
                     </Link>
                   )}
                 </div>
@@ -828,12 +848,12 @@ export default function MapPage() {
                     </div>
                     <span className="block text-xs text-muted mt-1">
                       {s.latitude.toFixed(5)}, {s.longitude.toFixed(5)}
-                      {s.origin === 'seeded' ? ' · Demo seed' : ''}
-                      {s.confirmedRecurrences ? ` · ${s.confirmedRecurrences} recurrence(s)` : ''}
+                      {s.origin === 'seeded' ? ' · ' + roadLabel('Demo seed') : ''}
+                      {s.confirmedRecurrences ? ` · ${s.confirmedRecurrences} ${hi ? 'पुनरावृत्ति' : 'recurrence(s)'}` : ''}
                     </span>
                     {s.latestObservedAt && (
                       <span className="block text-[11px] text-muted mt-0.5">
-                        Latest report: {dateTime(s.latestObservedAt)}
+                        {hi ? 'नवीनतम रिपोर्ट' : 'Latest report:'} {dateTime(s.latestObservedAt)}
                       </span>
                     )}
                   </button>
@@ -841,13 +861,13 @@ export default function MapPage() {
               </div>
             ) : (
               <Empty
-                title="No matching road sites"
+                title={hi ? 'कोई सड़क नहीं मिली' : 'No matching road sites'}
                 icon={<MapPin size={30} />}
-                description="Try clearing filters or submit a new complaint to record a road location."
+                description={hi ? 'फ़िल्टर हटाएँ या नया स्थान दर्ज करने के लिए शिकायत करें।' : 'Try clearing filters or submit a new complaint to record a road location.'}
               >
                 {Object.keys(filters).length > 0 && (
                   <Button type="button" size="sm" variant="outline" onClick={resetFilters}>
-                    Reset filters
+                    {hi ? 'फ़िल्टर हटाएँ' : 'Reset filters'}
                   </Button>
                 )}
               </Empty>

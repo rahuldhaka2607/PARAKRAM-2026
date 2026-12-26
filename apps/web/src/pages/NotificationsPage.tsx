@@ -22,17 +22,20 @@ export default function NotificationsPage() {
   const { data: user } = useSession()
   const client = useQueryClient()
   const { t, lang, notificationCatLabel, notificationLabel } = useI18n()
+  const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<FilterKey>('ALL')
 
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['notifications-centre', user?.id],
+    queryKey: ['notifications-centre', user?.id, filter, page],
     enabled: Boolean(user),
-    queryFn: () => api<NotificationCentreData>('/notifications/centre'),
+    queryFn: () =>
+      api<NotificationCentreData>('/notifications/centre?filter=' + filter + '&page=' + page),
     refetchInterval: 30000,
   })
 
   const markAll = useAction(async () => {
     await api('/notifications/read', 'POST', {})
+    setPage(1)
     await client.invalidateQueries({ queryKey: ['notifications'] })
     await client.invalidateQueries({ queryKey: ['notifications-centre'] })
   })
@@ -43,11 +46,7 @@ export default function NotificationsPage() {
     await client.invalidateQueries({ queryKey: ['notifications-centre'] })
   })
 
-  const filteredItems = (data?.items ?? []).filter((item) => {
-    if (filter === 'ALL') return true
-    if (filter === 'UNREAD') return item.readAt === null
-    return item.category === filter
-  })
+  const filteredItems = data?.items ?? []
 
   const filterTabs: Array<[FilterKey, string]> = [
     ['ALL', lang === 'hi' ? 'सभी' : 'All'],
@@ -159,7 +158,7 @@ export default function NotificationsPage() {
                 size="sm"
                 aria-selected={filter === key}
                 variant={filter === key ? 'default' : 'outline'}
-                onClick={() => setFilter(key)}
+                onClick={() => {setFilter(key); setPage(1)}}
               >
                 {label}
               </Button>
@@ -233,6 +232,17 @@ export default function NotificationsPage() {
               </ul>
             )}
           </section>
+          {(page > 1 || data?.hasMore) && (
+            <nav aria-label={lang === 'hi' ? 'सूचना पृष्ठ' : 'Notification pages'} className="flex items-center justify-between gap-2 text-sm">
+              <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>
+                {lang === 'hi' ? 'पिछला' : 'Previous'}
+              </Button>
+              <span>{lang === 'hi' ? 'पृष्ठ' : 'Page'} {page}</span>
+              <Button variant="outline" size="sm" disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>
+                {lang === 'hi' ? 'अगला' : 'Next'}
+              </Button>
+            </nav>
+          )}
         </>
       )}
     </div>

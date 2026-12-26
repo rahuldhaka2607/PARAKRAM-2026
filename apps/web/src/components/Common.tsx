@@ -13,9 +13,9 @@ export function Heading({
   children?: ReactNode
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="mb-1 sm:mb-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
       <div>
-        <h2 className="text-[28px] sm:text-[32px] font-bold tracking-[-.045em] leading-tight">
+        <h2 className="text-[28px] sm:text-[32px] font-bold tracking-[-.035em] leading-tight wrap-anywhere">
           {title}
         </h2>
         <p className="mt-1.5 text-muted text-sm leading-relaxed">{description}</p>

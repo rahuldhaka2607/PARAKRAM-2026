@@ -58,6 +58,8 @@ test('duplicate detection actions, recurrence alert confirmation and permanent r
   // Support existing report and confirm repeated support is disabled on reload
   await click(page, 'Support Existing Report')
   await expect(page.getByText('Support recorded')).toBeVisible()
+  await page.getByRole('link', { name: 'Track publicly' }).click()
+  await expect(page.getByRole('article').getByRole('heading', { name: /Mohan Nagar Link Road/ })).toBeVisible()
 
   await page.goto('/report-damage')
   await label(page, 'Latitude').fill('28.6792')

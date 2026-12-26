@@ -61,7 +61,7 @@ export function FilterBar({
     ),
   )
   const activeCount = countActiveFilters(filters)
-  const placeholderText = searchPlaceholder ?? (lang === 'hi' ? t('search_placeholder') : 'Road, landmark or city')
+  const placeholderText = searchPlaceholder ?? (lang === 'hi' ? 'सड़क या शहर' : 'Road or city')
 
   const patch = (key: keyof SharedFilters, value: string) => {
     const next = { ...filters }
@@ -74,9 +74,9 @@ export function FilterBar({
   }
 
   return (
-    <section aria-label="Filters" className="panel p-4 grid gap-3">
+    <section aria-label="Filters" className="panel p-2.5 sm:p-4 grid gap-2 sm:gap-3">
       <div className="flex flex-wrap items-center gap-2.5">
-        <label className="relative flex-1 min-w-[200px]">
+        <label className="relative flex-1 min-w-[175px]">
           <span className="sr-only">Search by road, landmark or city</span>
           <Search
             size={16}
@@ -123,6 +123,9 @@ export function FilterBar({
         )}
       </div>
 
+      {filters.inspection && <button type="button" className="tag w-fit text-link" onClick={() => patch('inspection','')}>
+        {lang === 'hi' ? 'लंबित निरीक्षण' : 'Pending inspections'} ×
+      </button>}
       {advancedSearch && showAdvanced && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-sm border-t border-line pt-3">
           <label className="grid gap-1 text-xs text-muted">

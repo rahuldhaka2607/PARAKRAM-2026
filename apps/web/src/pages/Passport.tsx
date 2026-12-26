@@ -11,7 +11,7 @@ import { dateTime } from '@/lib/utils'
 
 export default function Passport() {
   const { id } = useParams<{ id: string }>()
-  const { t, lang } = useI18n()
+  const { t, lang, roadLabel } = useI18n()
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['passport', id],
     enabled: Boolean(id),
@@ -31,7 +31,7 @@ export default function Passport() {
         description={
           lang === 'hi'
             ? 'नागरिक व्यक्तिगत पहचान और निजी साक्ष्य फ़ाइलों की सुरक्षा करते हुए सार्वजनिक पारदर्शिता रिकॉर्ड।'
-            : 'Public infrastructure transparency ledger protecting citizen PII and private inspection files.'
+            : 'Public road history protecting citizen PII and private inspection files.'
         }
       >
         <div className="flex flex-wrap gap-2">
@@ -50,7 +50,7 @@ export default function Passport() {
             </Link>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link to="/live-map">{t('live_map')}</Link>
+            <Link to={'/live-map?site=' + id}>{t('live_map')}</Link>
           </Button>
         </div>
       </Heading>
@@ -70,8 +70,14 @@ export default function Passport() {
           <RoadPassportPanel data={data} standalone />
           <section className="panel p-5 sm:p-6 grid gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-base">Chronological repair &amp; inspection log</h3>
-              <span className="text-xs text-muted">{data.timeline.length} public event(s)</span>
+              <h3 className="font-semibold text-base">
+                {lang === 'hi'
+                  ? 'मरम्मत और निरीक्षण का घटनाक्रम'
+                  : 'Chronological repair & inspection log'}
+              </h3>
+              <span className="text-xs text-muted">
+                {data.timeline.length} {lang === 'hi' ? 'सार्वजनिक घटनाएँ' : 'public event(s)'}
+              </span>
             </div>
             {data.timeline.length ? (
               <ol>
@@ -80,16 +86,26 @@ export default function Passport() {
                     key={event.id}
                     className="ml-2 pl-6 relative border-l border-line pb-5 last:pb-1 last:border-transparent"
                   >
-                    <span className="absolute -left-1.5 top-1.5 size-3 rounded-full bg-primary ring-4 ring-soft" />
+                    <span
+                      className={
+                        'absolute -left-1.5 top-1.5 size-3 rounded-full ring-4 ring-soft ' +
+                        (event.kind === 'RECURRENCE_CONFIRMATION'
+                          ? 'bg-red-500'
+                          : event.kind === 'INSPECTION_RESULT'
+                            ? 'bg-emerald-500'
+                            : 'bg-primary')
+                      }
+                    />
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <h4 className="text-sm font-semibold">{event.title}</h4>
+                        <h4 className="text-sm font-semibold">{roadLabel(event.title)}</h4>
                         <p className="text-muted text-xs mt-0.5">
-                          {dateTime(event.time)} · Responsible role:{' '}
-                          <b className="text-ink">{event.role}</b>
+                          {dateTime(event.time)} ·{' '}
+                          {lang === 'hi' ? 'जिम्मेदार भूमिका' : 'Responsible role:'}{' '}
+                          <b className="text-ink">{roadLabel(event.role)}</b>
                         </p>
                       </div>
-                      <span className="tag">{event.status}</span>
+                      <span className="tag">{roadLabel(event.status)}</span>
                     </div>
                   </li>
                 ))}
