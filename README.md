@@ -2,6 +2,8 @@
 
 ## RoadWatch AI
 
+**[Hackathon Demo Data](https://roadwatch-hackathon.onrender.com/dashboard)** · [Presenter guide and private account setup](HACKATHON.md). This separate demo uses fictional records and generated illustrations.
+
 [RoadWatch AI](https://roadwatch-ai-8kif.onrender.com) · [API health](https://roadwatch-ai-8kif.onrender.com/api/health) · [Operations guide](DEPLOYMENT.md#publish-maintain-and-restart)
 
 **Every Repair Has a History.** Follow complaints, evidence, inspections, warranties and repairs at a persistent road location. Public visitors can use the [dashboard](http://localhost:3000/dashboard), [map](http://localhost:3000/live-map), [road history](http://localhost:3000/road-history), public [report tracking](http://localhost:3000/track), shareable Digital Road Passports (`/roads/:id` with QR codes & redacted PDF downloads), and bilingual English / हिन्दी UI switching. Authenticated roles manage role-specific work queues, categorized [notification centres](http://localhost:3000/notifications), follow-up inspection schedules (`/inspections`), and the unified Accountability Dashboard (`/accountability`). In `demo` mode, `/demo` provides a repeatable 7-step 18-day recurrence showcase without altering submitted records. See [PROGRESS.md](PROGRESS.md) and [FINAL_HANDOVER.md](FINAL_HANDOVER.md) for the complete architecture, API inventory, and QA release verification.

@@ -8,8 +8,9 @@
 
 - [x] Linked 100 synthetic complaints, 40 sites, 15 firms, 10 inspectors, five departments, 50 repairs, 20 confirmed repeat defects, 15 active warranty cases and 10 escalations. Added generated evidence and a firm-scoped contractor account.
 - [x] Built the app and passed nine targeted API tests. Tested role access, aggregate counts, exports, restart, and desktop and mobile Chromium layouts with disposable PostgreSQL. See [presentation and access instructions](HACKATHON.md).
-- [ ] Verify the separate hosted demo and record the provider URL.
+- [x] [Hosted demo](https://roadwatch-hackathon.onrender.com/dashboard) · Render Free reported `08cee71` live after gated and public startup checks against the separate Neon database. Production remained at `66a25a7`. External HTTPS was blocked from this workspace. No APK was present for installation testing.
 
+### Original project setup
 
 - [x] Capture the permanent project instructions in [AGENTS.md](AGENTS.md).
 - [x] Allocate the [12-hour implementation plan](docs/IMPLEMENTATION_PLAN.md) and outline a three-minute demo.

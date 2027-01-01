@@ -1,6 +1,14 @@
 # Hackathon Demo Data
 
+[Open the dashboard](https://roadwatch-hackathon.onrender.com/dashboard) · [Presenter login](https://roadwatch-hackathon.onrender.com/login) · [Health](https://roadwatch-hackathon.onrender.com/api/health)
+
 RoadWatch AI uses fictional cases, organisations and people. The locations are approximate examples around Ghaziabad, Noida and Delhi. The figures do not represent government statistics, inspections, expenditure or endorsements. No government dataset was imported.
+
+## Verified release
+
+Render Free in Singapore reported [08cee71](https://github.com/rahuldhaka2607/PARAKRAM-2026/commit/08cee7143c1879e4a6442b8f0e0df08766ed2a4e) live. Neon Free hosts this service's separate database. The gated checks verified sign-in, role restrictions, exports, evidence and the initial dataset. The public server checked the homepage, health, dashboard, illustration, summary and CSV over loopback before opening its port. Direct HTTPS checks from the deployment workspace were blocked by its network policy.
+
+The starting snapshot contains 100 complaints across 40 locations. Of the 50 repair claims, 45 are approved and five await inspection. The remaining 50 complaints have no repair claim. The dashboard therefore shows 45 resolved and 55 pending. Of 20 confirmed recurrences, 15 are under warranty, 10 are escalated and six have recorded missed response deadlines. These groups overlap. The briefing covers the full seeded set, while the dashboard filters apply to the charts and KPIs below it.
 
 ## Present the demo
 
