@@ -281,6 +281,7 @@ const recurrenceStatusEn: Record<RecurrenceStatus, string> = {
 }
 
 const rolesHi: Record<Role, string> = {
+  CONTRACTOR: 'ठेकेदार',
   CITIZEN: 'नागरिक',
   MUNICIPAL_OFFICER: 'नगर निगम अधिकारी',
   INSPECTOR: 'निरीक्षक',
@@ -288,6 +289,7 @@ const rolesHi: Record<Role, string> = {
 }
 
 const rolesEn: Record<Role, string> = {
+  CONTRACTOR: 'Contractor',
   CITIZEN: 'Citizen',
   MUNICIPAL_OFFICER: 'Municipal Officer',
   INSPECTOR: 'Inspector',
@@ -568,7 +570,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     notificationCatLabel: (c) => notificationCatLabels[c][lang],
     workTitleLabel: (role) => {
       if (role === 'ADMINISTRATOR') return messages.nav_all_complaints[lang]
-      if (role === 'MUNICIPAL_OFFICER') return messages.nav_assigned_complaints[lang]
+      if (role === 'MUNICIPAL_OFFICER' || role === 'CONTRACTOR') return messages.nav_assigned_complaints[lang]
       if (role === 'INSPECTOR') return messages.nav_inspections_queue[lang]
       return messages.nav_my_reports[lang]
     },

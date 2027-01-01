@@ -475,6 +475,7 @@ function csvCell(v: unknown): string {
 export function buildAnalyticsCsv(
   payload: AnalyticsOverviewData,
   scope: 'roads' | 'risk' | 'expenditure' | 'contractors',
+  hackathon = false,
 ): string {
   const rows: unknown[][] = []
   if (scope === 'contractors' && payload.contractorAnalytics) {
@@ -594,5 +595,6 @@ export function buildAnalyticsCsv(
       ])
     }
   }
+  if (hackathon) rows.forEach((row, i) => row.unshift(i ? 'Hackathon Demo Data' : 'Dataset'))
   return rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
 }

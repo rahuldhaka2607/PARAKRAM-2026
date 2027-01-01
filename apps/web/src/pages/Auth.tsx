@@ -1,3 +1,4 @@
+import { hackathon } from '@/lib/hackathon'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -14,7 +15,8 @@ import { LanguageSwitcher, useI18n } from '@/lib/i18n'
 export default function Auth({ register = false }: { register?: boolean }) {
   const { data: current } = useSession()
   const { data: health } = useHealth()
-  const demo = health?.dataset === 'demo'
+  const demo = hackathon || health?.dataset === 'demo'
+  const aliases = ['citizen', hackathon ? 'contractor' : 'officer', 'inspector', 'admin']
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const location = useLocation()
@@ -58,7 +60,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
           <LanguageSwitcher compact />
         </div>
         <div className="auth-main">
-          {demo && <div className="demo-chip">{t('demo_banner')}</div>}
+          {demo && <div className="demo-chip">{hackathon ? 'Hackathon Demo Data · Fictional accounts' : t('demo_banner')}</div>}
           <h1>{register ? t('auth_create_title') : t('auth_welcome_back')}</h1>
           <p className="text-muted text-[15px] mt-2 leading-relaxed">
             {register ? t('auth_register_desc') : t('auth_login_desc')}
@@ -117,7 +119,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
               <ArrowRight />
             </Button>
           </form>
-          <p className="text-sm text-muted mt-5 text-center">
+          {!hackathon && <p className="text-sm text-muted mt-5 text-center">
             {register ? t('already_registered') : t('new_to_roadwatch')}{' '}
             <Link
               to={register ? '/login' : '/register'}
@@ -126,12 +128,12 @@ export default function Auth({ register = false }: { register?: boolean }) {
             >
               {register ? t('login') : t('create_account')}
             </Link>
-          </p>
+          </p>}
           {demo && !register && (
             <div className="mt-6 pt-4 border-t border-line">
               <Field
                 label={t('use_demo_email')}
-                hint={
+                hint={hackathon ? 'Use your private presenter password.' :
                   lang === 'hi'
                     ? 'इस कंप्यूटर पर सेट किया गया डेवलपमेंट पासवर्ड दर्ज करें।'
                     : 'Enter the development password set on this computer.'
@@ -139,7 +141,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
               >
                 <select
                   value={
-                    ['citizen', 'officer', 'inspector', 'admin']
+                    aliases
                       .map((s) => s + '@roadwatch.test')
                       .includes(email)
                       ? email
@@ -151,10 +153,10 @@ export default function Auth({ register = false }: { register?: boolean }) {
                   }}
                 >
                   <option value="">Select a role</option>
-                  {['Citizen', 'Municipal Officer', 'Inspector', 'Administrator'].map((r, i) => (
+                  {['Citizen', hackathon ? 'Contractor' : 'Municipal Officer', 'Inspector', 'Administrator'].map((r, i) => (
                     <option
                       key={r}
-                      value={['citizen', 'officer', 'inspector', 'admin'][i] + '@roadwatch.test'}
+                      value={aliases[i] + '@roadwatch.test'}
                     >
                       {r}
                     </option>

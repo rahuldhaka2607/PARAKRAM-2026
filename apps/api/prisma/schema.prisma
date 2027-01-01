@@ -27,6 +27,7 @@ enum ReportStatus {
 }
 
 enum Role {
+  CONTRACTOR
   CITIZEN
   MUNICIPAL_OFFICER
   INSPECTOR
@@ -101,6 +102,8 @@ enum ReuseReviewStatus {
 }
 
 model User {
+  demoDepartment DemoDepartment?
+  demoFirm DemoFirmAccess?
   id            String         @id @default(uuid()) @db.Uuid
   dataset       Dataset
   origin        Origin         @default(submitted)
@@ -165,6 +168,7 @@ model RoadSegment {
 }
 
 model Contractor {
+  demoAccess DemoFirmAccess[]
   id        String   @id @default(uuid()) @db.Uuid
   dataset   Dataset
   origin    Origin   @default(submitted)
@@ -466,4 +470,17 @@ model RepairDocumentContent {
   storageKey String @id
   owner      RepairDocument @relation(fields: [storageKey], references: [storageKey], onDelete: Cascade)
   bytes      Bytes
+}
+
+model DemoDepartment {
+  officerId String @id @db.Uuid
+  name String @unique
+  officer User @relation(fields: [officerId], references: [id])
+}
+
+model DemoFirmAccess {
+  userId String @id @db.Uuid
+  contractorId String @db.Uuid
+  user User @relation(fields: [userId], references: [id])
+  contractor Contractor @relation(fields: [contractorId], references: [id])
 }

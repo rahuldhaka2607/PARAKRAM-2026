@@ -32,6 +32,8 @@ type Handler = (req: Request, res: Response, user: User) => Promise<void>
 // Use one visibility rule for the case list and its private photographs.
 export function visibleCases(user: User): Prisma.DefectWhereInput {
   switch (user.role) {
+    case 'CONTRACTOR':
+      return { dataset: 'demo', contractor: { demoAccess: { some: { userId: user.id } } } }
     case 'CITIZEN':
       return {
         OR: [
@@ -81,6 +83,7 @@ export function installAuth(app: Express, db: PrismaClient, config: Config) {
   })
   const allowed = (user: User) =>
     user.active &&
+    (user.role !== 'CONTRACTOR' || config.HACKATHON === 'isolated') &&
     (dataset === 'demo' || (user.origin === 'submitted' && !user.email.endsWith('@roadwatch.test')))
   async function readSession(req: Request) {
     const token = parse(req.headers.cookie || '')[cookie]
@@ -143,6 +146,7 @@ export function installAuth(app: Express, db: PrismaClient, config: Config) {
       .json({ user })
   }
   app.post('/api/auth/register', limiter, async (req, res) => {
+    ensure(!config.HACKATHON, 403, 'Use an assigned hackathon account.')
     const { name, email, password } = registerSchema.parse(req.body)
     const passwordHash = await bcrypt.hash(password, 11)
     const user = await db.user

@@ -1,3 +1,4 @@
+import { hackathon } from '@/lib/hackathon'
 import { lazy, Suspense } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -34,6 +35,7 @@ import { DashboardMap } from '@/components/DashboardMap'
 import { Scene } from '@/components/Brand'
 import { formatInr, healthToneClass, riskToneClass } from '@/components/HealthAndRiskCard'
 
+const HackathonBrief = lazy(() => import('@/components/HackathonBrief'))
 const StatusChart = lazy(() => import('./StatusChart'))
 const RecurrenceTrendsChart = lazy(() =>
   import('./StatusChart').then((m) => ({ default: m.RecurrenceTrendsChart })),
@@ -65,7 +67,7 @@ export default function Dashboard() {
     user && ['MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'].includes(user.role),
   )
   const userScope = isStaff ? user?.id ?? 'staff' : 'public'
-  const links = navigationFor(user?.role, health?.dataset === 'demo').flatMap((g) => g.pages)
+  const links = navigationFor(user?.role, !hackathon && health?.dataset === 'demo').flatMap((g) => g.pages)
   const { data, isPending, isError, refetch } = useDashboard(filters, userScope)
   const sitesQuery = useSites(filters, userScope)
   const analytics = useAnalyticsOverview(filters, userScope)
@@ -222,6 +224,7 @@ export default function Dashboard() {
         </div>
       </Heading>
 
+      {hackathon && <HackathonBrief />}
       <FilterBar
         filters={filters}
         onChange={(next) => setParams(filtersToSearchParams(next))}
@@ -355,9 +358,9 @@ export default function Dashboard() {
                 ) : (
                   <div className="p-4 text-xs sm:text-sm text-muted flex items-center justify-between gap-3">
                     <span>{lang === 'hi' ? 'चुने हुए क्षेत्र में कोई सक्रिय अलर्ट नहीं है।' : 'No active recurrence alerts in the selected filter scope.'}</span>
-                    <Link to="/demo" className="text-link font-medium shrink-0 hover:underline">
+                    {!hackathon && <Link to="/demo" className="text-link font-medium shrink-0 hover:underline">
                       18-day demo →
-                    </Link>
+                    </Link>}
                   </div>
                 )}
               </section>

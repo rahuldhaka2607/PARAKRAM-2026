@@ -458,9 +458,10 @@ export const healthSchema = z.object({
     .optional(),
 })
 
-export const roles = z.enum(['CITIZEN', 'MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR'])
+export const roles = z.enum(['CITIZEN', 'MUNICIPAL_OFFICER', 'INSPECTOR', 'ADMINISTRATOR', 'CONTRACTOR'])
 export type Role = z.infer<typeof roles>
 export const roleNames: Record<Role, string> = {
+  CONTRACTOR: 'Contractor',
   CITIZEN: 'Citizen',
   MUNICIPAL_OFFICER: 'Municipal Officer',
   INSPECTOR: 'Inspector',

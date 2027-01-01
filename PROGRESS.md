@@ -4,6 +4,13 @@
 
 ## Completed
 
+### Hackathon demo · isolated deployment
+
+- [x] Linked 100 synthetic complaints, 40 sites, 15 firms, 10 inspectors, five departments, 50 repairs, 20 confirmed repeat defects, 15 active warranty cases and 10 escalations. Added generated evidence and a firm-scoped contractor account.
+- [x] Built the app and passed nine targeted API tests. Tested role access, aggregate counts, exports, restart, and desktop and mobile Chromium layouts with disposable PostgreSQL. See [presentation and access instructions](HACKATHON.md).
+- [ ] Verify the separate hosted demo and record the provider URL.
+
+
 - [x] Capture the permanent project instructions in [AGENTS.md](AGENTS.md).
 - [x] Allocate the [12-hour implementation plan](docs/IMPLEMENTATION_PLAN.md) and outline a three-minute demo.
 - [x] Document the [architecture and folder structure](docs/ARCHITECTURE.md), including the location, recurrence, inspection and image analysis rules.

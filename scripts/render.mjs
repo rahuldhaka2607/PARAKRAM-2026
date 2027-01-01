@@ -1,7 +1,7 @@
 // One origin on Render's assigned port. The existing loopback entry point
 // remains available for the private, reverse-proxy deployment.
 import express from 'express'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
 import { PrismaPg } from '@prisma/adapter-pg'
@@ -24,9 +24,11 @@ function databaseUrl(value) {
 async function start() {
   const env = process.env
   const staging = env.RELEASE_MODE === 'staging'
-  if (!staging && env.RELEASE_MODE !== 'public') throw Error()
+  const demo = env.HACKATHON === 'isolated'
+  if (!staging && env.RELEASE_MODE !== (demo ? 'hackathon' : 'public')) throw Error()
+  if (demo && (env.VERIFY_DEPLOYMENT || (!staging && env.MIGRATION_DATABASE_URL))) throw Error()
   if (staging && (!env.STAGING_KEY || env.STAGING_KEY.length < 32)) throw Error()
-  if (env.NODE_ENV !== 'production' || env.DATASET !== 'live') throw Error()
+  if (env.NODE_ENV !== 'production' || env.DATASET !== (demo ? 'demo' : 'live')) throw Error()
   const config = configSchema.parse({
     ...env,
     DATABASE_URL: databaseUrl(env.DATABASE_URL),
@@ -41,6 +43,9 @@ async function start() {
   if (env.MIGRATION_DATABASE_URL) {
     const target = databaseUrl(env.MIGRATION_DATABASE_URL)
     if (env.PROVISION_RUNTIME_ROLE === 'yes' && !staging) throw Error()
+    const owner = new URL(target)
+    const runtime = new URL(config.DATABASE_URL)
+    if (owner.host !== runtime.host || owner.pathname !== runtime.pathname) throw Error()
     const result = await migrate(target)
     console.log('Migrations applied', result.appliedMigrationNames.length)
     if (env.PROVISION_RUNTIME_ROLE === 'yes') {
@@ -58,6 +63,16 @@ async function start() {
 
   const app = express()
   app.disable('x-powered-by')
+  const demoHtml = demo
+    ? (await readFile(resolve(dist, 'index.html'), 'utf8')).replace(
+        '<head>',
+        '<head><meta name="roadwatch-mode" content="hackathon">',
+      )
+    : null
+  if (demo) {
+    const { seedHackathon } = await import('./hackathon/seed.mjs')
+    await seedHackathon(db, env)
+  }
   app.set('trust proxy', config.TRUST_PROXY_HOPS)
   app.use((req, res, next) => {
     res.set({
@@ -67,6 +82,7 @@ async function start() {
       'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()',
       'Strict-Transport-Security': 'max-age=31536000',
     })
+    if (demo) res.set('X-Robots-Tag', 'noindex')
     if (!staging) return next()
     res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' })
     if (req.method === 'GET' && req.path === '/api/health') return next()
@@ -78,6 +94,16 @@ async function start() {
     res.set('WWW-Authenticate', 'Basic realm="RoadWatch staging"').sendStatus(401)
   })
 
+  if (demoHtml) {
+    const { artwork } = await import('./hackathon/seed.mjs')
+    const images = await artwork()
+    images.forEach((buffer, i) =>
+      app.get('/illustrations/' + i + '.jpg', (_req, res) => {
+        res.type('jpeg').send(buffer)
+      }),
+    )
+    app.get('/index.html', (_req, res) => res.set('Cache-Control', 'no-store').send(demoHtml))
+  }
   const api = createApp(db, config)
   app.use((req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return api(req, res, next)
@@ -86,9 +112,14 @@ async function start() {
   app.use(express.static(dist, { index: false, redirect: false, cacheControl: !staging }))
   app.get('/{*path}', (req, res) => {
     if (!req.accepts('html') || req.path.startsWith('/assets/')) return res.sendStatus(404)
+    if (demoHtml) return res.set('Cache-Control', 'no-store').send(demoHtml)
     res.set('Cache-Control', 'no-store').sendFile(resolve(dist, 'index.html'))
   })
 
+  if (demo && (env.CHECK_HACKATHON === 'yes' || !staging)) {
+    const { verifyHackathon } = await import('./hackathon/verify.mjs')
+    await verifyHackathon(app, config, env, staging)
+  }
   if (env.VERIFY_DEPLOYMENT) {
     if (staging !== (env.VERIFY_DEPLOYMENT !== 'public')) throw Error()
     const { verifyDeploy } = await import('./verify-deploy.mjs')

@@ -3,6 +3,7 @@ import { dataset } from '@roadwatch/contracts'
 export const configSchema = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    HACKATHON: z.literal('isolated').optional(),
     DATASET: dataset.default('live'),
     API_PORT: z.coerce.number().int().min(1024).max(65535),
     VISION_PORT: z.coerce.number().int().min(1024).max(65535),
@@ -45,9 +46,16 @@ export const configSchema = z
       })
     }
     const production = value.NODE_ENV === 'production'
-    if (value.MEDIA_STORE === 'postgres' && value.DATASET !== 'live')
+    if (value.HACKATHON) {
+      const url = URL.canParse(value.DATABASE_URL) ? new URL(value.DATABASE_URL) : null
+      if (!production || value.DATASET !== 'demo' || value.MEDIA_STORE !== 'postgres' ||
+          url?.pathname !== '/roadwatch_hackathon' || !/^rw_demo_[a-f0-9]{16}$/.test(url.username)) {
+        ctx.addIssue({ code: 'custom', message: 'Isolated demo database required', path: ['DATABASE_URL'] })
+      }
+    }
+    if (!value.HACKATHON && value.MEDIA_STORE === 'postgres' && value.DATASET !== 'live')
       ctx.addIssue({ code: 'custom', message: 'Postgres media requires live data', path: ['MEDIA_STORE'] })
-    if (production && value.DATASET !== 'live')
+    if (production && !value.HACKATHON && value.DATASET !== 'live')
       ctx.addIssue({ code: 'custom', message: 'Demo access disabled', path: ['DATASET'] })
     const origin = value.APP_ORIGIN
     if (

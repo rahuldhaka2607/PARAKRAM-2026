@@ -1,4 +1,5 @@
 import express, { type Request } from 'express'
+import { installHackathon } from './hackathon.js'
 import { installAuth } from './auth.js'
 import { installCases } from './cases.js'
 import { installAdmin } from './admin.js'
@@ -29,6 +30,7 @@ export function createApp(db: PrismaClient, config: Config) {
   if (config.TRUST_PROXY_HOPS) app.set('trust proxy', config.TRUST_PROXY_HOPS)
   app.use(writeGuard(config), express.json({ limit: '24kb' }))
   const protect = installAuth(app, db, config)
+  if (config.HACKATHON) installHackathon(app, db)
   installCases(app, db, config, protect)
   installEvidence(app, db, config, protect)
   installAccountability(app, db, config, protect)
@@ -90,7 +92,7 @@ export function createApp(db: PrismaClient, config: Config) {
       : 'roads'
     ensure(scope !== 'contractors' || staff, 403, 'Staff access required for contractor exports.')
     const payload = await buildAnalyticsOverviewPayload(db, config, filters, staff)
-    const csv = buildAnalyticsCsv(payload, scope)
+    const csv = buildAnalyticsCsv(payload, scope, Boolean(config.HACKATHON))
     res
       .type('text/csv; charset=utf-8')
       .setHeader('Content-Disposition', `attachment; filename="roadwatch-${scope}.csv"`)

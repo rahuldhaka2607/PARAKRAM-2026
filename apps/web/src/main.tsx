@@ -1,6 +1,7 @@
+import { hackathon } from '@/lib/hackathon'
 import { lazy, StrictMode, Suspense, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MotionConfig } from 'framer-motion'
 import './styles.css'
@@ -50,9 +51,9 @@ function App() {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={hackathon ? <Navigate replace to="/dashboard" /> : <Home />} />
         <Route path="/login" element={<Auth />} />
-        <Route path="/register" element={<Auth register key="register" />} />
+        <Route path="/register" element={hackathon ? <Navigate replace to="/login"/> : <Auth register key="register" />} />
         <Route element={<Shell />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/live-map" element={<MapPage />} />
@@ -83,7 +84,7 @@ function App() {
           <Route path="/road-history" element={<History />} />
           <Route path="/roads/:id" element={<Passport />} />
           <Route path="/track" element={<Track />} />
-          <Route path="/demo" element={<DemoGuide />} />
+          <Route path="/demo" element={hackathon ? <Navigate replace to="/dashboard" /> : <DemoGuide />} />
           <Route
             path="/notifications"
             element={

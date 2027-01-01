@@ -26,7 +26,7 @@ export function installAdmin(app: Express, db: PrismaClient, config: Config, pro
       const id = z.uuid().parse(req.params.id)
       ensure(id !== user.id, 409, 'You cannot change your own access.')
       const change = z
-        .union([z.strictObject({ role: roles }), z.strictObject({ active: z.boolean() })])
+        .union([z.strictObject({ role: roles.exclude(['CONTRACTOR']) }), z.strictObject({ active: z.boolean() })])
         .parse(req.body)
       const updated = await db.$transaction(
         async (tx) => {

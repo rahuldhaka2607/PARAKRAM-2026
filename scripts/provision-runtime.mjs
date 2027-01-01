@@ -9,7 +9,7 @@ export async function provisionRuntime(ownerUrl, appUrl) {
   if (
     owner.host !== app.host ||
     owner.pathname !== app.pathname ||
-    !/^rw_(stage|live)_[a-f0-9]{16}$/.test(role) ||
+    !/^rw_(stage|live|demo)_[a-f0-9]{16}$/.test(role) ||
     !/^[a-f0-9]{64}$/.test(app.password) ||
     owner.username === role
   )

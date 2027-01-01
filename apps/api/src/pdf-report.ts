@@ -646,7 +646,7 @@ export function installPdfReports(
 
       finalizeFooters(
         doc,
-        isAuthorizedCase ? 'Authorized Case Inspection Record' : 'Public Redacted Road Report',
+        config.HACKATHON ? 'Hackathon Demo Data' : isAuthorizedCase ? 'Authorized Case Inspection Record' : 'Public Redacted Road Report',
         nowRef,
       )
     })
@@ -733,7 +733,7 @@ export function installPdfReports(
 
       const buffer = await buildRoadInspectionPdf(req, {
         siteId: defect.siteId,
-        staffCase: user.role !== 'CITIZEN',
+        staffCase: user.role !== 'CITIZEN' && user.role !== 'CONTRACTOR',
         authorizedDefect: {
           id: defect.id,
           category: defect.category,

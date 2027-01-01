@@ -72,7 +72,7 @@ export const pages: NavPage[] = groups.flatMap((g) => g.pages)
 export function workTitle(role?: Role) {
   return role === 'ADMINISTRATOR'
     ? 'All complaints'
-    : role === 'MUNICIPAL_OFFICER'
+    : (role === 'MUNICIPAL_OFFICER' || role === 'CONTRACTOR')
       ? 'Assigned complaints'
       : role === 'INSPECTOR'
         ? 'Inspections'
@@ -102,7 +102,7 @@ export function navigationFor(role?: Role, demoMode = false): NavGroup[] {
               titleKey:
                 role === 'ADMINISTRATOR'
                   ? 'nav_all_complaints'
-                  : role === 'MUNICIPAL_OFFICER'
+                  : (role === 'MUNICIPAL_OFFICER' || role === 'CONTRACTOR')
                     ? 'nav_assigned_complaints'
                     : role === 'INSPECTOR'
                       ? 'nav_inspections_queue'

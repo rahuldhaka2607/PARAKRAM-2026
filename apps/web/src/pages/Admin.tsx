@@ -35,7 +35,7 @@ function Account({ item, self }: { item: User; self: boolean }) {
                 value={role}
                 onChange={(e) => setRole(e.target.value as User['role'])}
               >
-                {Object.entries(roleNames).map(([id, label]) => (
+                {Object.entries(roleNames).filter(([id]) => id !== 'CONTRACTOR').map(([id, label]) => (
                   <option value={id} key={id}>
                     {label}
                   </option>

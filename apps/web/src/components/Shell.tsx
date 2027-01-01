@@ -1,3 +1,4 @@
+import { hackathon } from '@/lib/hackathon'
 import { useEffect, useState } from 'react'
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -35,7 +36,7 @@ function Navigation({ compact = false, onClick }: { compact?: boolean; onClick?:
   const { data: user } = useSession()
   const { data: health } = useHealth()
   const { t } = useI18n()
-  const groups = navigationFor(user?.role, health?.dataset === 'demo')
+  const groups = navigationFor(user?.role, !hackathon && health?.dataset === 'demo')
   return (
     <div
       className="rail"
@@ -75,7 +76,7 @@ function SearchBox({ close }: { close: () => void }) {
   const { data: user } = useSession()
   const { data: health } = useHealth()
   const { t, lang } = useI18n()
-  const filtered = navigationFor(user?.role, health?.dataset === 'demo')
+  const filtered = navigationFor(user?.role, !hackathon && health?.dataset === 'demo')
     .flatMap((g) => g.pages)
     .filter((p) => {
       const lbl = t(p.titleKey).toLowerCase()
@@ -258,10 +259,10 @@ function Topbar({ compact, toggleRail }: { compact: boolean; toggleRail: () => v
                 <LogIn size={17} />
                 {t('login')}
               </MenuLink>
-              <MenuLink to="/register">
+              {!hackathon && <MenuLink to="/register">
                 <UserPlus size={17} />
                 {t('register')}
-              </MenuLink>
+              </MenuLink>}
             </>
           )}
         </Menu>
@@ -302,12 +303,12 @@ export default function Shell() {
           }}
         />
         <main className="page">
-          {data?.dataset === 'demo' && (
+          {(hackathon || data?.dataset === 'demo') && (
             <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200 px-3 py-2 text-[13px] font-medium flex flex-wrap items-center justify-between gap-2">
-              <span>{t('demo_banner')}</span>
-              <Link to="/demo" className="inline-flex items-center gap-1 underline text-xs font-semibold">
+              <span>{hackathon ? <><strong>Hackathon Demo Data</strong> · Fictional records and images. No government affiliation or verification.</> : t('demo_banner')}</span>
+              {!hackathon && <Link to="/demo" className="inline-flex items-center gap-1 underline text-xs font-semibold">
                 {t('nav_demo_mode')} <ArrowRight size={13} aria-hidden />
-              </Link>
+              </Link>}
             </div>
           )}
           {(error || (data && !data.database)) && (
